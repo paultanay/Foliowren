@@ -112,4 +112,31 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("website scan persistence", () =
     expect(await db.select().from(websitesTable)).toMatchObject([{ riskScore: null }]);
     expect(await db.select().from(scanFindingsTable)).toHaveLength(0);
   });
+
+  it("rejects unsupported types and wrong owners before creating a scan", async () => {
+    expect(await jobs.startWebsiteScan(1, "owner", ["ssl"])).toMatchObject({ ok: false, status: 400 });
+    expect(await jobs.startWebsiteScan(1, "other")).toMatchObject({ ok: false, status: 404 });
+    expect(await db.select().from(scansTable)).toHaveLength(0);
+  });
+
+  it("prevents overlapping scans for the same website", async () => {
+    await seed();
+    expect(await jobs.startWebsiteScan(1, "owner")).toMatchObject({ ok: false, status: 409 });
+    expect(await db.select().from(scansTable)).toHaveLength(1);
+  });
+
+  it("recovers stale jobs and starts a full scan with applicable categories", async () => {
+    await seed();
+    await db.execute(sql`UPDATE scans SET created_at = now() - interval '3 minutes'`);
+    const result = await jobs.startWebsiteScan(1, "owner", ["full"]);
+    if (!result.ok) throw new Error(result.error);
+    await result.done;
+    const scans = await db.select().from(scansTable).orderBy(scansTable.id);
+    expect(scans).toMatchObject([
+      { status: "failed", completedAt: expect.any(Date) },
+      { status: "completed", scanTypes: ["accessibility", "security", "seo"], findingsCount: 3, riskScore: 22 },
+    ]);
+    expect(await db.select().from(websitesTable)).toMatchObject([{ riskScore: 22, lastScannedAt: expect.any(Date) }]);
+    expect(await db.select().from(alertsTable)).toMatchObject([{ type: "scan_complete" }]);
+  });
 });

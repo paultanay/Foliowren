@@ -1,5 +1,5 @@
-import { db, websitesTable, scansTable, scanFindingsTable, alertsTable } from "@business-shield/db";
-import { eq, and, gt } from "drizzle-orm";
+import { db, websitesTable, scansTable, scanFindingsTable, alertsTable, organizationsTable, type Scan } from "@business-shield/db";
+import { eq, and, gt, lt, sql } from "drizzle-orm";
 import { fetchWebsiteDocument, ScanDocumentError } from "./websiteDocument";
 import { analyzeWebsiteDocument, resolveScanTypes, toInsertScanFindings } from "./websiteScanner";
 
@@ -13,6 +13,59 @@ export type WebsiteScanJob = {
   primaryConcerns: string[];
   scanTypes: string[];
 };
+
+export async function expireStaleWebsiteScans(
+  websiteId: number,
+  connection: Pick<typeof db, "update"> = db,
+) {
+  // A fetch has a 15 second deadline. Allow extra time for parsing and writes
+  // before treating an abandoned in-process job as failed.
+  return connection.update(scansTable)
+    .set({ status: "failed", summary: "Scan stopped before completion.", completedAt: new Date() })
+    .where(and(
+      eq(scansTable.websiteId, websiteId),
+      eq(scansTable.status, "running"),
+      lt(scansTable.createdAt, sql`now() - interval '2 minutes'`),
+    ))
+    .returning();
+}
+
+type StartResult =
+  | { ok: false; status: 400 | 404 | 409; error: string }
+  | { ok: true; scan: Scan; done: Promise<void> };
+
+export async function startWebsiteScan(
+  websiteId: number,
+  userId: string,
+  requestedTypes?: string[],
+): Promise<StartResult> {
+  const result = await db.transaction(async (tx) => {
+    const [site] = await tx.select({ url: websitesTable.url }).from(websitesTable)
+      .where(and(eq(websitesTable.id, websiteId), eq(websitesTable.userId, userId)))
+      .for("update");
+    if (!site) return { ok: false, status: 404, error: "Website not found" } as const;
+
+    const [org] = await tx.select().from(organizationsTable).where(eq(organizationsTable.userId, userId));
+    const scanTypes = resolveScanTypes(requestedTypes, org ?? {});
+    if (!scanTypes) return { ok: false, status: 400, error: "Unsupported or inapplicable scan type" } as const;
+
+    await expireStaleWebsiteScans(websiteId, tx);
+    const [active] = await tx.select({ id: scansTable.id }).from(scansTable)
+      .where(and(eq(scansTable.websiteId, websiteId), eq(scansTable.status, "running"))).limit(1);
+    if (active) return { ok: false, status: 409, error: "A scan is already running" } as const;
+
+    const [scan] = await tx.insert(scansTable).values({ websiteId, scanTypes, status: "running" }).returning();
+    const job = {
+      scanId: scan.id, userId, websiteId, scanTypes, url: site.url,
+      industry: org?.industry ?? "other",
+      country: org?.country ?? "OTHER",
+      primaryConcerns: org?.primaryConcerns ?? [],
+    };
+    return { ok: true, scan, job } as const;
+  });
+  if (!result.ok) return result;
+  return { ok: true, scan: result.scan, done: runWebsiteScan(result.job) };
+}
 
 export async function runWebsiteScan(job: WebsiteScanJob) {
   const running = and(
