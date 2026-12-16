@@ -142,6 +142,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("website scan persistence", () =
     expect(await db.select().from(scansTable)).toHaveLength(0);
   });
 
+  it("does not run manual checks against paused websites", async () => {
+    await db.update(websitesTable).set({ status: "paused" });
+    const result = await jobs.startWebsiteScan(1, "owner");
+    if (result.ok) await result.done;
+    expect(result).toMatchObject({ ok: false, status: 409 });
+    expect(await db.select().from(scansTable)).toEqual([]);
+  });
+
   it("prevents overlapping scans for the same website", async () => {
     await seed();
     expect(await jobs.startWebsiteScan(1, "owner")).toMatchObject({ ok: false, status: 409 });

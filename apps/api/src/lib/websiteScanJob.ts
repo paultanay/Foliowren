@@ -61,10 +61,12 @@ export async function prepareWebsiteScan(
   userId: string,
   requestedTypes?: string[],
 ) {
-  const [site] = await tx.select({ url: websitesTable.url }).from(websitesTable)
+  const [site] = await tx.select({ url: websitesTable.url, status: websitesTable.status }).from(websitesTable)
     .where(and(eq(websitesTable.id, websiteId), eq(websitesTable.userId, userId)))
     .for("update");
   if (!site) return { ok: false, status: 404, error: "Website not found" } as const;
+
+  if (site.status === "paused") return { ok: false, status: 409, error: "Resume this website before scanning" } as const;
 
   const [org] = await tx.select().from(organizationsTable).where(eq(organizationsTable.userId, userId));
   const scanTypes = resolveScanTypes(requestedTypes, org ?? {});
