@@ -19,7 +19,7 @@ router.use("/websites", websitesRouter);
 router.use("/", scansRouter);
 router.use("/", monitoringRouter);
 router.use("/alerts", alertsRouter);
-router.use("/reports", reportsRouter);
+router.use("/", reportsRouter);
 router.use("/policies", policiesRouter);
 router.use("/dashboard", dashboardRouter);
 router.use("/team", teamRouter);
