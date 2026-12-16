@@ -146,14 +146,14 @@ async function run() {
     await page.getByRole("option", { name: /Scan #11/ }).click();
     await dialog.getByRole("button", { name: "Generate Report" }).click();
     await dialog.getByText("Review required").waitFor();
-    await dialog.getByText("Compliance: 0/100").waitFor();
+    await dialog.getByText("Check score 0/100").waitFor();
     const text = await download(button("Download text"));
-    assert(text.includes("Fix <label>") && text.includes("0/100") && !text.includes("null"));
+    assert(text.includes("Fix <label>") && text.includes("Check score 0/100") && !text.includes("null"));
     await button("Close").click();
     await main.getByText(report.title).waitFor();
     await fitsMobile(main);
     const html = await download(button("Download HTML for " + report.title));
-    assert(html.includes("Fix &lt;label&gt;") && html.includes("0/100") && !html.includes("null"));
+    assert(html.includes("Fix &lt;label&gt;") && html.includes("Check score 0/100") && !html.includes("null"));
     assert(!html.includes("<em>new</em>"));
     assert.deepEqual(errors, []);
     console.log("Passed report and policy checks with browser identity and HTTP fixtures");
