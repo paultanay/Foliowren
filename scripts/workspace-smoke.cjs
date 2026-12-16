@@ -24,9 +24,11 @@ async function run() {
     }));
     const createdAt = "2026-01-01T12:00:00.000Z";
     const site = { id: 8, name: "Shop", url: "https://shop.example.com", status: "active", riskScore: 0, complianceScore: 100 };
-    const scan = { id: 4, websiteId: 8, createdAt, status: "completed", scanTypes: ["security","seo"], findingsCount: 1 };
+    const scan = { id: 4, websiteId: 8, createdAt, scannerVersion:"1", scopeHash:"same", documentHash:"new", status: "completed", scanTypes: ["security","seo"], findingsCount: 1 };
     const finding = { id: 18, scanId: 4, category: "seo", severity: "low", title: "Description missing", description: "Review the meta description." };
     let polls = 0;
+    let scope = "same";
+    let fixed = false;
     let read = false;
     let failFindings = false;
     let profileError = false;
@@ -36,6 +38,7 @@ async function run() {
       if (path === "/alerts/1/read") read = true;
       if (path === "/scans/4/findings" && failFindings) return route.fulfill({ status: 503, json: {} });
       if (path === "/scans/4") polls++;
+      if (path === "/findings/18/fix" && route.request().method() === "PATCH") fixed = true;
       const responses = {
         "/onboarding/status": {completed:true},
         "/alerts": [{id:1, type:"scan_complete", severity:"info", title:"Scan ready", message:"Done", isRead:read, createdAt}],
@@ -43,11 +46,12 @@ async function run() {
         "/websites/8":site,
         "/websites/8/monitoring":{enabled:false,frequency:"weekly"},
         "/websites/8/scans":route.request().method() === "POST" ? scan : [
-          scan, {...scan,id:3,scanTypes:["security"]}, {...scan,id:2,status:"failed"}, {...scan,id:1}
+          scan, {...scan,id:3,scanTypes:["security"]}, {...scan,id:2,status:"failed"}, {...scan,id:1,scopeHash:scope,documentHash:"old"}
         ],
         "/scans/4": polls === 1 ? {...scan,status:"running"} : scan,
         "/scans/1/findings":[{...finding,scanId:1,id:4,title:"Prior finding"}],
-        "/scans/4/findings":[finding],
+        "/scans/4/findings":[{...finding,isFixed:fixed}],
+        "/findings/18/fix":{...finding,isFixed:fixed},
         "/scans/2": {...scan, id:2,status:"failed",summary:"Unable to scan sample"},
       };
       if (!(path in responses)) errors.push("Unexpected API route " + path);
@@ -67,10 +71,20 @@ async function run() {
     const exportFile = await pending;
     const comparison = JSON.parse(await readFile(await exportFile.path(), "utf8"));
     assert.equal(comparison.before.id, 1);
+    assert.equal(comparison.before.documentHash,"old");
+    assert.equal(comparison.after.documentHash,"new");
     assert.equal(comparison.after.id, 4);
     assert.deepEqual(comparison.groups.map(g=>g.checks.length),[1,0,1]);
     await page.getByRole("button",{name:finding.title}).click();
     await visible("Review the meta description.");
+    await page.getByRole("button",{name:"Mark Fixed"}).click();
+    await visible("Fixed");
+    assert(fixed);
+    for (scope of ["changed", null]) {
+      await open("/websites/8/scans/4");
+      await page.getByText("No earlier scan matched", {exact:false}).waitFor();
+      assert.equal(await page.getByText("Download comparison").count(),0);
+    }
     await open("/websites/8/scans/2");
     await visible("Scan failed");
     await visible("Unable to scan sample");

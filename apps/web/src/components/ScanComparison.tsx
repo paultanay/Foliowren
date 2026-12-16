@@ -5,7 +5,9 @@ import {
 import { Card } from "./ui/card";
 
 function sameScope(a: Scan, b: Scan) {
-  return [...a.scanTypes].sort().join() === [...b.scanTypes].sort().join();
+  return !!a.scopeHash && !!a.scannerVersion &&
+    a.scopeHash === b.scopeHash && a.scannerVersion === b.scannerVersion &&
+    [...a.scanTypes].sort().join() === [...b.scanTypes].sort().join();
 }
 
 export function ScanComparison({ scan, findings }: { scan: Scan; findings: ScanFinding[] }) {
@@ -19,7 +21,10 @@ export function ScanComparison({ scan, findings }: { scan: Scan; findings: ScanF
     return <p role="alert">Comparison unavailable. Previous results could not be loaded.</p>;
   }
   if (history.isLoading || (prior && !previous.data)) return <p role="status">Loading comparison…</p>;
-  if (!prior || !previous.data) return <p className="text-muted-foreground">Run these checks again after your next release to see what changed.</p>;
+  if (!scan.scopeHash || !scan.scannerVersion) {
+    return <p className="text-muted-foreground">This older result has no record of the rules applied. Run a new scan to set a comparison baseline.</p>;
+  }
+  if (!prior || !previous.data) return <p className="text-muted-foreground">No earlier scan matched this page, coverage and scanner version. Run these checks again after your next release.</p>;
   if (previous.data.length !== prior.findingsCount || findings.length !== scan.findingsCount) {
     return <p role="alert">Comparison unavailable. One of the scans has incomplete evidence.</p>;
   }
@@ -32,11 +37,12 @@ export function ScanComparison({ scan, findings }: { scan: Scan; findings: ScanF
     { title: "Still detected", checks: [...after].filter(f => before.has(f)) },
     { title: "No longer detected", checks: [...before].filter(f => !after.has(f)) },
   ];
-  const note = "Compared by category and finding title. Changes in coverage, page content or scanner rules may affect the results. Verify fixes manually.";
+  const note = "Compared by category and finding title. The same checks ran on the same page. A missing signal can also reflect a content change. Verify fixes manually.";
   const comparison = {
     websiteId: scan.websiteId, categories: scan.scanTypes, note,
-    before: { id: prior.id, completedAt: prior.completedAt },
-    after: { id: scan.id, completedAt: scan.completedAt }, groups,
+    scannerVersion: scan.scannerVersion, scopeHash: scan.scopeHash,
+    before: { id: prior.id, completedAt: prior.completedAt, documentHash: prior.documentHash },
+    after: { id: scan.id, completedAt: scan.completedAt, documentHash: scan.documentHash }, groups,
   };
   return (
     <Card className="space-y-4 p-5">

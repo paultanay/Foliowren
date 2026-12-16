@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScanComparison } from "@/components/ScanComparison";
-import { useGetScan, useListFindings, getGetScanQueryKey, getListFindingsQueryKey, getGetRiskBreakdownQueryKey, getGetDashboardSummaryQueryKey } from "@business-shield/api-client-react";
+import { markFindingFixed, type ScanFinding, useGetScan, useListFindings, getGetScanQueryKey, getListFindingsQueryKey, getGetRiskBreakdownQueryKey, getGetDashboardSummaryQueryKey } from "@business-shield/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { SeverityBadge, StatusBadge } from "@/components/shared/SeverityBadge";
 import {
@@ -17,8 +17,6 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
-
-const BASE_URL = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
 export function ScanDetailPage() {
   const { id, scanId } = useParams();
@@ -74,6 +72,13 @@ export function ScanDetailPage() {
         </div>
 
         <p className="break-words text-sm text-muted-foreground">{scan.summary}</p>
+        {scan.scannerVersion && <details className="text-sm text-muted-foreground">
+          <summary className="cursor-pointer text-foreground">{scan.isFull ? "Full" : "Partial"} scan · {scan.scanTypes.join(", ")} · Rules v{scan.scannerVersion}</summary>
+          <dl className="mt-3 space-y-1 break-all">
+            <dt>Page and check configuration (SHA-256)</dt><dd className="font-mono text-xs">{scan.scopeHash}</dd>
+            <dt>HTML and checked headers (SHA-256)</dt><dd className="font-mono text-xs">{scan.documentHash}</dd>
+          </dl>
+        </details>}
         {!findingsError && findings && <ScanComparison scan={scan} findings={findings} />}
 
         {/* Score cards */}
@@ -204,7 +209,7 @@ export function ScanDetailPage() {
   );
 }
 
-function FindingCard({ finding, index, onFixed }: { finding: any; index: number; onFixed: () => void }) {
+function FindingCard({ finding, index, onFixed }: { finding: ScanFinding; index: number; onFixed: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const [fixing, setFixing] = useState(false);
   const { toast } = useToast();
@@ -213,11 +218,7 @@ function FindingCard({ finding, index, onFixed }: { finding: any; index: number;
     e.stopPropagation();
     setFixing(true);
     try {
-      const res = await fetch(`${BASE_URL}/api/findings/${finding.id}/fix`, {
-        method: "PATCH",
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to mark as fixed");
+      await markFindingFixed(finding.id);
       toast({ title: "Marked as fixed", description: "Run another scan to verify the change." });
       onFixed();
     } catch (err: any) {
