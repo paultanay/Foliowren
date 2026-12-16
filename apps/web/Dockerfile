@@ -2,7 +2,7 @@
 # Build context must be the monorepo root: docker build -f apps/web/Dockerfile .
 
 FROM node:24-slim AS build
-RUN corepack enable
+RUN npm install --global pnpm@12.6.0
 WORKDIR /workspace
 
 COPY . .

@@ -5,8 +5,8 @@ packages:
   - scripts
 
 allowBuilds:
-  '@clerk/shared': set this to true or false
-  esbuild: set this to true or false
+  '@clerk/shared': false
+  esbuild: true
 
 autoInstallPeers: false
 
@@ -40,12 +40,6 @@ minimumReleaseAgeExclude:
   - '@clerk/themes'
   - '@clerk/shared'
   - '@clerk/express'
-
-onlyBuiltDependencies:
-  - '@swc/core'
-  - esbuild
-  - msw
-  - unrs-resolver
 
 overrides:
   '@esbuild-kit/esm-loader': npm:tsx@^4.21.0

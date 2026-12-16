@@ -9,3 +9,11 @@ node_modules
 attached_assets
 tmp
 *.log
+
+**/.env
+**/.env.*
+**/.aws
+**/.codex
+**/.agents
+.env
+.env.*
