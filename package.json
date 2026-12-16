@@ -5,12 +5,14 @@
   "scripts": {
     "preinstall": "node -e \"if (!/pnpm/.test(process.env.npm_config_user_agent)) { console.error('Use pnpm instead'); process.exit(1); }\"",
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
+    "test:browser": "bash scripts/verify-browser.sh",
     "test": "pnpm -r --filter \"./apps/**\" --filter \"./packages/**\" --filter \"./tools/**\" --if-present run test",
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./apps/**\" --filter \"./tools/**\" --filter \"./scripts\" --if-present run typecheck"
   },
   "private": true,
   "devDependencies": {
+    "playwright": "1.65.2",
     "prettier": "^3.8.3",
     "typescript": "~5.9.3"
   }
