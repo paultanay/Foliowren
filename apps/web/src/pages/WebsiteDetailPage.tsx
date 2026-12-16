@@ -97,7 +97,7 @@ export function WebsiteDetailPage() {
                   </span>
                 )}
               </div>
-              <ScoreRing score={website?.riskScore} size={64} strokeWidth={6} />
+              <ScoreRing risk score={website?.riskScore} size={64} strokeWidth={6} />
             </CardContent>
           </Card>
 
@@ -110,7 +110,7 @@ export function WebsiteDetailPage() {
               {monitoringError ? "Settings unavailable" : loadingMonitoring ? <Skeleton className="h-6 w-full mt-2" /> : (
                 <div className="mt-2 space-y-1">
                   <div className="flex items-center gap-2">
-                    <StatusBadge status={monitoring?.enabled ? "active" : "paused"} />
+                    <span>{monitoring?.enabled ? "Requested" : "Off"}</span>
                     <span className="text-sm capitalize">{monitoring?.frequency || 'manual'} frequency</span>
                   </div>
                 </div>
