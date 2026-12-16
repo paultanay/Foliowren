@@ -1,8 +1,12 @@
+import express from "express";
+import { once } from "node:events";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { sql } from "drizzle-orm";
 import { alertsTable, scanFindingsTable, scansTable, websitesTable } from "@business-shield/db/schema";
 import { fetchWebsiteDocument } from "./websiteDocument";
+
+vi.mock("./auth", () => ({ getAuthContext: () => ({ userId: "owner" }) }));
 
 vi.mock("./websiteDocument", async (load) => ({
   ...await load<typeof import("./websiteDocument")>(),
@@ -138,5 +142,59 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("website scan persistence", () =
     ]);
     expect(await db.select().from(websitesTable)).toMatchObject([{ riskScore: 22, lastScannedAt: expect.any(Date) }]);
     expect(await db.select().from(alertsTable)).toMatchObject([{ type: "scan_complete" }]);
+  });
+
+  describe("scan HTTP routes", () => {
+    let server: ReturnType<ReturnType<typeof express>["listen"]>;
+    let base: string;
+
+    beforeAll(async () => {
+      const app = express();
+      app.use(express.json(), (await import("../routes/scans")).default);
+      server = app.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("No test port");
+      base = `http://127.0.0.1:${address.port}`;
+    });
+    afterAll(() => { server?.close(); });
+
+    it("returns the same absence response for foreign and missing scans and findings", async () => {
+      await seed("completed");
+      await db.insert(scanFindingsTable).values({
+        scanId: 1, title: "Fixture", description: "Fixture", severity: "medium", category: "seo",
+      });
+      await db.update(websitesTable).set({ userId: "other" });
+      for (const id of [1, 2]) {
+        expect((await fetch(base + "/scans/" + id)).status).toBe(404);
+        expect((await fetch(base + "/scans/" + id + "/findings")).status).toBe(404);
+        expect((await fetch(base + "/findings/" + id + "/fix", { method: "PATCH" })).status).toBe(404);
+      }
+      expect(await db.select().from(scanFindingsTable)).toMatchObject([{ isFixed: false }]);
+    });
+
+    it("allows owners to fetch evidence and mark findings fixed", async () => {
+      await seed("completed");
+      await db.insert(scanFindingsTable).values({
+        scanId: 1, title: "Fixture", description: "Fixture", severity: "medium", category: "seo",
+      });
+      expect(await (await fetch(base + "/scans/1")).json()).toMatchObject({ id: 1 });
+      expect(await (await fetch(base + "/scans/1/findings")).json()).toMatchObject([{ isFixed: false }]);
+      expect((await fetch(base + "/findings/1/fix", { method: "PATCH" })).status).toBe(200);
+      expect(await db.select().from(scanFindingsTable)).toMatchObject([{ isFixed: true }]);
+    });
+
+    it("rejects malformed and unsupported scan requests", async () => {
+      await seed("completed");
+      for (const scanTypes of [["performance"], "security", []]) {
+        const result = await fetch(base + "/websites/1/scans", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ scanTypes }),
+        });
+        expect(result.status).toBe(400);
+      }
+      expect(await db.select().from(scansTable)).toHaveLength(1);
+    });
   });
 });

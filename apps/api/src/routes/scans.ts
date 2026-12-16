@@ -2,16 +2,23 @@ import { startWebsiteScan, expireStaleWebsiteScans } from "../lib/websiteScanJob
 import { Router } from "express";
 import { getAuthContext } from "../lib/auth";
 import { db, websitesTable, scansTable, scanFindingsTable } from "@business-shield/db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, inArray, sql } from "drizzle-orm";
 import { TriggerScanBody } from "@business-shield/api-zod";
 
 const router = Router({ mergeParams: true });
+
+async function findOwnedScan(id: number, userId: string) {
+  const [owned] = await db.select({ scan: scansTable }).from(scansTable)
+    .innerJoin(websitesTable, eq(websitesTable.id, scansTable.websiteId))
+    .where(and(eq(scansTable.id, id), eq(websitesTable.userId, userId)));
+  return owned?.scan;
+}
 
 router.get("/websites/:websiteId/scans", async (req, res) => {
   const { userId } = getAuthContext(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-  const websiteId = parseInt(req.params.websiteId, 10);
+  const websiteId = Number(req.params.websiteId);
   const [website] = await db
     .select()
     .from(websitesTable)
@@ -33,7 +40,7 @@ router.post("/websites/:websiteId/scans", async (req, res) => {
   const { userId } = getAuthContext(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-  const websiteId = parseInt(req.params.websiteId, 10);
+  const websiteId = Number(req.params.websiteId);
   const parsed = TriggerScanBody.safeParse(req.body === undefined ? {} : req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid scan request" });
   const requested = req.body?.scanTypes === undefined ? undefined : parsed.data.scanTypes;
@@ -48,16 +55,9 @@ router.get("/scans/:id", async (req, res) => {
   const { userId } = getAuthContext(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-  const id = parseInt(req.params.id, 10);
-  const [scan] = await db.select().from(scansTable).where(eq(scansTable.id, id));
+  const id = Number(req.params.id);
+  const scan = await findOwnedScan(id, userId);
   if (!scan) return res.status(404).json({ error: "Not found" });
-
-  const [website] = await db
-    .select()
-    .from(websitesTable)
-    .where(and(eq(websitesTable.id, scan.websiteId), eq(websitesTable.userId, userId)));
-
-  if (!website) return res.status(403).json({ error: "Forbidden" });
   if (scan.status === "running") {
     const expired = await expireStaleWebsiteScans(scan.websiteId);
     return res.json(expired.find((row) => row.id === scan.id) ?? scan);
@@ -69,16 +69,9 @@ router.get("/scans/:id/findings", async (req, res) => {
   const { userId } = getAuthContext(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-  const id = parseInt(req.params.id, 10);
-  const [scan] = await db.select().from(scansTable).where(eq(scansTable.id, id));
+  const id = Number(req.params.id);
+  const scan = await findOwnedScan(id, userId);
   if (!scan) return res.status(404).json({ error: "Not found" });
-
-  const [website] = await db
-    .select()
-    .from(websitesTable)
-    .where(and(eq(websitesTable.id, scan.websiteId), eq(websitesTable.userId, userId)));
-
-  if (!website) return res.status(403).json({ error: "Forbidden" });
 
   const findings = await db
     .select()
@@ -95,29 +88,16 @@ router.patch("/findings/:findingId/fix", async (req, res) => {
   const { userId } = getAuthContext(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-  const findingId = parseInt(req.params.findingId, 10);
-  const [finding] = await db
-    .select()
-    .from(scanFindingsTable)
-    .where(eq(scanFindingsTable.id, findingId));
-
-  if (!finding) return res.status(404).json({ error: "Finding not found" });
-
-  const [scan] = await db.select().from(scansTable).where(eq(scansTable.id, finding.scanId));
-  if (!scan) return res.status(404).json({ error: "Scan not found" });
-
-  const [website] = await db
-    .select()
-    .from(websitesTable)
-    .where(and(eq(websitesTable.id, scan.websiteId), eq(websitesTable.userId, userId)));
-
-  if (!website) return res.status(403).json({ error: "Forbidden" });
-
+  const findingId = Number(req.params.findingId);
+  const ownedScans = db.select({ id: scansTable.id }).from(scansTable)
+    .innerJoin(websitesTable, eq(websitesTable.id, scansTable.websiteId))
+    .where(eq(websitesTable.userId, userId));
   const [updated] = await db
     .update(scanFindingsTable)
     .set({ isFixed: true })
-    .where(eq(scanFindingsTable.id, findingId))
+    .where(and(eq(scanFindingsTable.id, findingId), inArray(scanFindingsTable.scanId, ownedScans)))
     .returning();
+  if (!updated) return res.status(404).json({ error: "Finding not found" });
 
   return res.json(updated);
 });
