@@ -75,6 +75,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP and Postgres", () => {
   it("validates company profiles and atomically saves concurrent onboarding", async () => {
     const profile = { name: "Shop", size: "1-10", industry: "saas", country: "DE", primaryConcerns: ["gdpr"] };
     expect((await api("/onboarding/complete", "POST", { ...profile, size: "unknown" })).status).toBe(400);
+    expect((await api("/onboarding/complete", "POST", { ...profile, country: "OTHER", websiteUrl: site.url })).status).toBe(201);
     const results = await Promise.all([1, 2].map(() => api("/onboarding/complete", "POST", profile)));
     expect(results.map(r => r.status)).toEqual([201, 201]);
     expect((await api("/onboarding/status")).body.organization.name).toBe("Shop");
@@ -111,4 +112,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP and Postgres", () => {
     expect((await api(config, "PUT", { enabled: true }, other)).status).toBe(404);
   });
 
+  it("serves the documented report route for finished scans owned by the caller", async () => {
+    const saved = await api("/websites", "POST", site);
+    const result = await pool.query("insert into scans (website_id,status,findings_count,completed_at) values ($1,'completed',0,now()) returning id", [saved.body.id]);
+    expect((await api("/websites/" + saved.body.id, "PATCH", { url: "https://new.example.com" })).status).toBe(409);
+    const path = "/scans/" + result.rows[0].id + "/report";
+    const report = await api(path, "POST");
+    expect(report.status).toBe(201);
+    expect(report.body.status).toBe("ready");
+    expect((await api(path, "POST", undefined, other)).status).toBe(404);
+    expect((await api("/reports/" + report.body.id, "GET", undefined, other)).status).toBe(404);
+  });
 });
