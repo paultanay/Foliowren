@@ -1,6 +1,7 @@
 import express, { type Express } from "express";
-import cors from "cors";
+import type { ErrorRequestHandler } from "express";
 import pinoHttp from "pino-http";
+import type { RequestWithApiKeyUser } from "./lib/auth";
 import { clerkMiddleware } from "@clerk/express";
 import router from "./routes";
 import { logger } from "./lib/logger";
@@ -32,14 +33,26 @@ app.use(
 
 app.use(securityHeaders);
 
-app.use(cors({ credentials: true, origin: true }));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(auditMiddleware);
-
-app.use(clerkMiddleware());
-
+// The web client uses the same origin in development and production.
+// Integrations authenticate with a bearer key, never a browser cookie.
+app.disable("x-powered-by");
+app.use(express.json({ limit: "64kb" }));
 app.use("/api", apiKeyAuth);
+const session = clerkMiddleware();
+app.use("/api", (req: RequestWithApiKeyUser, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  if (req.apiKeyUserId || req.path === "/healthz") return next();
+  return session(req, res, next);
+});
+app.use(auditMiddleware);
 app.use("/api", router);
+
+const handleError: ErrorRequestHandler = (err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status === 413 ? 413 : err.status === 400 ? 400 : 500;
+  if (status === 500) req.log.error({ errorType: err.name }, "API request failed");
+  res.status(status).json({ error: status === 500 ? "Internal server error" : "Invalid request" });
+};
+app.use(handleError);
 
 export default app;
