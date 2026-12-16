@@ -186,3 +186,46 @@ describe("analyzeWebsiteDocument", () => {
     });
   });
 });
+
+describe("static page evidence", () => {
+  function scan(html: string) {
+    return analyzeWebsiteDocument({ url: "https://example.com", status: 200, headers: {}, html, country: "DE" });
+  }
+
+  it("ignores comments, scripts, and data attributes that resemble real controls or labels", () => {
+    const { findings } = scan(`
+      <!-- <a href="/privacy">Privacy</a><img src="/comment"> -->
+      <script>const message = "consent";</script>
+      <img src="/real" data-alt="fake">
+      <input data-aria-label="fake">
+    `);
+    expect(findings.map((finding) => finding.title)).toEqual(expect.arrayContaining([
+      "Privacy policy link not detected",
+      "Cookie controls not detected",
+      "Images missing alt attributes",
+      "Form controls missing accessible labels",
+    ]));
+    expect(JSON.stringify(findings)).not.toContain("/comment");
+  });
+
+  it("recognizes wrapping labels, labels after controls, and valid unquoted HTML attributes", () => {
+    const { findings } = scan(`
+      <meta name=description content=Hello>
+      <label>Search <input></label>
+      <input id=email><label for=email>Email</label>
+      <a href=/policy><span>Privacy policy</span></a>
+      <button>Manage cookies</button>
+    `);
+    expect(findings.filter(({ category }) => category !== "security")).toEqual([]);
+  });
+
+  it("stores only bounded evidence without form values or signed asset URLs", () => {
+    const { findings } = scan(`
+      <img src="/hero?token=secret">
+      <input name="email" value="secret" placeholder="${"X".repeat(3000)}">
+      <script src="http://example.com/app.js?token=secret"></script>
+    `);
+    expect(JSON.stringify(findings)).not.toContain("secret");
+    expect(findings.find((row) => row.element?.includes("input"))?.element).toBe('<input name="email">');
+  });
+});

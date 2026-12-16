@@ -1,3 +1,4 @@
+import { collectWebsiteEvidence } from "./websiteEvidence";
 import { resolveCoverageProfile, type CoverageProfile } from "./complianceCoverage";
 
 export type FindingCategory = "accessibility" | "ssl" | "security" | "privacy" | "seo" | "performance" | "legal";
@@ -78,6 +79,7 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     primaryConcerns: input.primaryConcerns,
   });
   const findings: ScannerFinding[] = [];
+  const evidence = collectWebsiteEvidence(input.html);
 
   if (!getHeader(input.headers, "content-security-policy")) {
     findings.push({
@@ -101,7 +103,7 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  if (coverage.appliesGdpr && !hasLinkWithAnyTerm(input.html, ["privacy", "data-protection", "data protection"])) {
+  if (coverage.appliesGdpr && !evidence.hasPrivacyLink) {
     findings.push({
       category: "privacy",
       severity: "high",
@@ -111,7 +113,7 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  if (coverage.appliesEprivacy && !hasCookieControls(input.html)) {
+  if (coverage.appliesEprivacy && !evidence.hasCookieControls) {
     findings.push({
       category: "privacy",
       severity: "high",
@@ -121,7 +123,7 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  if (coverage.appliesCcpa && !hasCaliforniaOptOutLink(input.html)) {
+  if (coverage.appliesCcpa && !evidence.hasOptOutLink) {
     findings.push({
       category: "privacy",
       severity: "high",
@@ -131,7 +133,7 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  if (!hasMetaDescription(input.html)) {
+  if (!evidence.hasDescription) {
     findings.push({
       category: "seo",
       severity: "medium",
@@ -141,7 +143,7 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  const imageWithoutAlt = findFirstImageWithoutAlt(input.html);
+  const imageWithoutAlt = evidence.imageWithoutAlt;
   if (imageWithoutAlt) {
     findings.push({
       category: "accessibility",
@@ -154,7 +156,7 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  const unlabeledControl = findFirstUnlabeledFormControl(input.html);
+  const unlabeledControl = evidence.unlabeledControl;
   if (unlabeledControl) {
     findings.push({
       category: "accessibility",
@@ -167,7 +169,7 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  const mixedScript = isHttps ? findFirstMixedContentScript(input.html) : null;
+  const mixedScript = isHttps ? evidence.mixedScript : null;
   if (mixedScript) {
     findings.push({
       category: "security",
@@ -255,86 +257,6 @@ function getHeader(headers: HeaderInput, name: string): string | undefined {
   const value = entry?.[1];
 
   return Array.isArray(value) ? value.join(", ") : value;
-}
-
-function hasMetaDescription(html: string): boolean {
-  return /<meta\b(?=[^>]*\bname=["']description["'])(?=[^>]*\bcontent=["'][^"']+["'])[^>]*>/i.test(html);
-}
-
-function hasLinkWithAnyTerm(html: string, terms: string[]): boolean {
-  const normalizedTerms = terms.map((term) => term.toLowerCase());
-  const linkRegex = /<a\b[^>]*>[\s\S]*?<\/a>/gi;
-  const matches = html.match(linkRegex) ?? [];
-
-  return matches.some((link) => {
-    const normalized = link.toLowerCase();
-    return normalizedTerms.some((term) => normalized.includes(term));
-  });
-}
-
-function hasCookieControls(html: string): boolean {
-  const normalized = html.toLowerCase();
-
-  return (
-    hasLinkWithAnyTerm(html, ["cookie", "consent"]) ||
-    normalized.includes("cookie settings") ||
-    normalized.includes("cookie preferences") ||
-    normalized.includes("manage cookies") ||
-    normalized.includes("consent")
-  );
-}
-
-function hasCaliforniaOptOutLink(html: string): boolean {
-  return hasLinkWithAnyTerm(html, [
-    "do not sell",
-    "do not share",
-    "limit use of sensitive",
-    "your privacy choices",
-    "privacy choices",
-  ]);
-}
-
-function findFirstImageWithoutAlt(html: string): string | null {
-  const imageTags = html.match(/<img\b[^>]*>/gi) ?? [];
-  const tag = imageTags.find((candidate) => !/\balt\s*=/i.test(candidate));
-
-  return tag ? normalizeTag(tag) : null;
-}
-
-function findFirstUnlabeledFormControl(html: string): string | null {
-  const controls = html.match(/<(input|textarea|select)\b[^>]*>/gi) ?? [];
-  const unlabeled = controls.find((control) => {
-    const type = getAttribute(control, "type")?.toLowerCase();
-    if (type && ["hidden", "submit", "button", "reset", "image"].includes(type)) return false;
-    if (getAttribute(control, "aria-label") || getAttribute(control, "aria-labelledby")) return false;
-
-    const id = getAttribute(control, "id");
-    if (id && new RegExp(`<label\\b[^>]*\\bfor=["']${escapeRegExp(id)}["'][^>]*>`, "i").test(html)) {
-      return false;
-    }
-
-    return true;
-  });
-
-  return unlabeled ? normalizeTag(unlabeled) : null;
-}
-
-function findFirstMixedContentScript(html: string): string | null {
-  const scripts = html.match(/<script\b[^>]*\bsrc=["']http:\/\/[^"']+["'][^>]*><\/script>/gi) ?? [];
-  return scripts[0] ? normalizeTag(scripts[0]) : null;
-}
-
-function getAttribute(tag: string, attribute: string): string | null {
-  const match = tag.match(new RegExp(`\\b${attribute}\\s*=\\s*["']([^"']+)["']`, "i"));
-  return match?.[1] ?? null;
-}
-
-function normalizeTag(tag: string): string {
-  return tag.replace(/\s+/g, " ").trim();
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function getFrameworkLabel(coverage: CoverageProfile, industry = "other"): string {
