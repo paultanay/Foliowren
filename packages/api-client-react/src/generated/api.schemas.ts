@@ -112,6 +112,23 @@ export interface Scan {
   websiteId: number;
   status: ScanStatus;
   scanTypes: string[];
+  /**
+     * All applicable categories were checked. Unknown for legacy results.
+     * @nullable
+     */
+  isFull?: boolean | null;
+  /** @nullable */
+  scannerVersion?: string | null;
+  /**
+     * SHA-256 of the target and applied check configuration.
+     * @nullable
+     */
+  scopeHash?: string | null;
+  /**
+     * SHA-256 fingerprint of decoded HTML and checked response headers.
+     * @nullable
+     */
+  documentHash?: string | null;
   /** @nullable */
   riskScore?: number | null;
   /** @nullable */

@@ -75,6 +75,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("website scan persistence", () =
     }
   });
 
+  it("separates a change in the document from a change in the rules or target", async () => {
+    for (const [index, country] of ["US", "US", "DE", "DE"].entries()) {
+      await seed();
+      vi.mocked(fetchWebsiteDocument).mockResolvedValueOnce({
+        finalUrl: index === 3 ? job.url + "shop" : job.url,
+        headers: {}, status: 200, html: index ? "<p>changed</p>" : "<p>initial</p>",
+      });
+      await jobs.runWebsiteScan({ ...job, scanId: index + 1, country });
+    }
+    const [a, b, c, d] = await db.select().from(scansTable).orderBy(scansTable.id);
+    expect(a).toMatchObject({ status: "completed", isFull: true, scannerVersion: expect.any(String),
+      scopeHash: expect.stringMatching(/^[a-f0-9]{64}$/), documentHash: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    expect(a.scopeHash).toBe(b.scopeHash);
+    expect(a.documentHash).not.toBe(b.documentHash);
+    expect(b.documentHash).toBe(c.documentHash);
+    expect(b.scopeHash).not.toBe(c.scopeHash);
+    expect(c.scopeHash).not.toBe(d.scopeHash);
+  });
+
   it("ignores a late result for an already terminal job", async () => {
     await seed("failed");
     await jobs.runWebsiteScan(job);
@@ -105,7 +124,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("website scan persistence", () =
     await db.insert(scansTable).values({ websiteId: 1, status: "running", scanTypes: ["seo"] });
     await jobs.runWebsiteScan({ ...job, scanTypes: ["seo"] });
     expect(await db.select().from(scanFindingsTable)).toMatchObject([{ category: "seo" }]);
-    expect(await db.select().from(scansTable)).toMatchObject([{ status: "completed", findingsCount: 1, riskScore: 5 }]);
+    expect(await db.select().from(scansTable)).toMatchObject([{ status: "completed", findingsCount: 1, riskScore: 5, isFull: false }]);
     expect(await db.select().from(websitesTable)).toMatchObject([{ riskScore: null }]);
   });
 

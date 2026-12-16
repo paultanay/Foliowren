@@ -31,7 +31,7 @@ function latestScans(userId: string, range?: { start: Date; end: Date }) {
         eq(websitesTable.userId, userId),
         eq(scansTable.status, "completed"),
         isNotNull(scansTable.completedAt),
-        sql`(${scansTable.scanTypes}::jsonb = '["full"]'::jsonb OR
+        sql`coalesce(${scansTable.isFull}, ${scansTable.scanTypes}::jsonb = '["full"]'::jsonb OR
             ${scansTable.scanTypes}::jsonb @> '["accessibility","security","seo"]'::jsonb)`,
         range && gte(scansTable.completedAt, range.start),
         range && lt(scansTable.completedAt, range.end),

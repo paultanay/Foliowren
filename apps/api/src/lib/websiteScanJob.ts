@@ -1,7 +1,15 @@
+import { createHash } from "node:crypto";
 import { db, websitesTable, scansTable, scanFindingsTable, alertsTable, organizationsTable, type Scan } from "@business-shield/db";
 import { eq, and, gt, lt, sql } from "drizzle-orm";
 import { fetchWebsiteDocument, ScanDocumentError } from "./websiteDocument";
 import { analyzeWebsiteDocument, resolveScanTypes, toInsertScanFindings } from "./websiteScanner";
+
+// Bump when check semantics, finding titles or scoring change.
+const scannerVersion = "1";
+
+function fingerprint(values: unknown[]) {
+  return createHash("sha256").update(JSON.stringify(values)).digest("hex");
+}
 
 export type WebsiteScanJob = {
   scanId: number;
@@ -85,7 +93,16 @@ export async function runWebsiteScan(job: WebsiteScanJob) {
   );
   try {
     const document = await fetchWebsiteDocument(job.url);
-    const { findings, scores, summary } = analyzeWebsiteDocument({ ...job, ...document });
+    const { findings, scores, summary, coverage } = analyzeWebsiteDocument({ ...job, ...document });
+    const privacy = job.scanTypes.includes("privacy")
+      ? [coverage.appliesGdpr, coverage.appliesEprivacy, coverage.appliesCcpa]
+      : null;
+    const scopeHash = fingerprint([
+      job.url, document.finalUrl, [...job.scanTypes].sort(), job.industry, privacy,
+    ]);
+    const documentHash = fingerprint([
+      document.html, document.headers["content-security-policy"], document.headers["strict-transport-security"],
+    ]);
     const rows = toInsertScanFindings(job.scanId, findings);
     const full = job.scanTypes.length === resolveScanTypes(undefined, job)!.length;
     const completedAt = new Date();
@@ -107,7 +124,8 @@ export async function runWebsiteScan(job: WebsiteScanJob) {
       }
 
       const [completed] = await tx.update(scansTable)
-        .set({ status: "completed", ...scores, summary, findingsCount: rows.length, completedAt })
+        .set({ status: "completed", ...scores, summary, findingsCount: rows.length,
+          isFull: full, scannerVersion, scopeHash, documentHash, completedAt })
         .where(running)
         .returning({ id: scansTable.id });
       if (!completed) return;

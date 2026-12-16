@@ -797,6 +797,17 @@ components:
           type: array
           items:
             type: string
+        isFull:
+          type: ["boolean", "null"]
+          description: All applicable categories were checked. Unknown for legacy results.
+        scannerVersion:
+          type: ["string", "null"]
+        scopeHash:
+          type: ["string", "null"]
+          description: SHA-256 of the target and applied check configuration.
+        documentHash:
+          type: ["string", "null"]
+          description: SHA-256 fingerprint of decoded HTML and checked response headers.
         riskScore:
           type: ["integer", "null"]
         complianceScore:

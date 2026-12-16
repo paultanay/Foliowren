@@ -74,6 +74,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           scan(second.id, date(1), 80, full, "failed"),
           scan(second.id, null, 87),
           scan(foreign.id, date(1), 90),
+          // The profile also required privacy checks. This subset must not count as full.
+          { ...scan(second.id, date(1), 100, ["accessibility", "security", "seo"]), isFull: false },
         ])
         .returning();
       const finding = {
@@ -148,7 +150,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     it("averages one full result per site including zero, independent of alert read state", async () => {
       expect(await get("summary")).toMatchObject({
         totalWebsites: 2,
-        totalScans: 9,
+        totalScans: 10,
         avgComplianceScore: 50,
         avgRiskScore: 50,
         criticalIssues: 1,
