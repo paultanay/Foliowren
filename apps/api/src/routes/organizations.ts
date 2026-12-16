@@ -11,7 +11,7 @@ const router = Router();
 function validProfile(profile: { name?: string; country?: string; primaryConcerns?: string[]; websiteUrl?: string }) {
   return Object.keys(profile).length > 0 &&
     (profile.name === undefined || (profile.name.trim() && profile.name.length <= 160)) &&
-    (profile.country === undefined || /^[a-z]{2,3}$/i.test(profile.country)) &&
+    (profile.country === undefined || /^(?:[a-z]{2,3}|OTHER)$/i.test(profile.country)) &&
     (!profile.primaryConcerns || (profile.primaryConcerns.length <= 32 && profile.primaryConcerns.every(c => c.length <= 100))) &&
     (!profile.websiteUrl || websiteUrl(profile.websiteUrl));
 }
