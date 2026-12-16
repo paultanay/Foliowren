@@ -42,6 +42,10 @@ const session = clerkMiddleware();
 app.use("/api", (req: RequestWithApiKeyUser, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
   if (req.apiKeyUserId || req.path === "/healthz") return next();
+  const { CLERK_SECRET_KEY: secret, CLERK_PUBLISHABLE_KEY: key } = process.env;
+  if (!secret || !key || secret === "sk_test_xxx" || key === "pk_test_xxx") {
+    return res.status(503).json({ error: "Workspace sign-in needs configuration" });
+  }
   return session(req, res, next);
 });
 app.use(auditMiddleware);

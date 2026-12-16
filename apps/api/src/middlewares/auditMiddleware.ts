@@ -9,7 +9,7 @@ const AUDITED_ROUTES: { method: string; pattern: RegExp; action: string; resourc
   { method: "POST",   pattern: /^\/api\/policies\/generate$/,            action: "policy.generate",  resource: "policy" },
   { method: "DELETE", pattern: /^\/api\/policies\/\d+$/,                 action: "policy.delete",    resource: "policy" },
   { method: "POST",   pattern: /^\/api\/(?:reports\/)?scans\/\d+\/report$/,   action: "report.generate",  resource: "report" },
-  { method: "POST",   pattern: /^\/api\/team\/members$/,                 action: "team.invite",      resource: "team_member" },
+  { method: "POST",   pattern: /^\/api\/team\/members$/,                 action: "team.add",      resource: "team_member" },
   { method: "DELETE", pattern: /^\/api\/team\/members\/\d+$/,            action: "team.remove",      resource: "team_member" },
   { method: "POST",   pattern: /^\/api\/developer\/keys$/,               action: "api_key.create",   resource: "api_key" },
   { method: "DELETE", pattern: /^\/api\/developer\/keys\/\d+$/,          action: "api_key.revoke",   resource: "api_key" },

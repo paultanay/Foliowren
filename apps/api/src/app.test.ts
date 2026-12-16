@@ -33,6 +33,8 @@ async function api(path: string, method = "GET", data?: unknown, user: string = 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP and Postgres", () => {
   beforeAll(async () => {
     vi.stubEnv("DATABASE_URL", process.env.TEST_DATABASE_URL!);
+    vi.stubEnv("CLERK_SECRET_KEY", "test-session-provider");
+    vi.stubEnv("CLERK_PUBLISHABLE_KEY", "test-publishable");
     const app = (await import("./app")).default;
     pool = (await import("@business-shield/db")).pool;
     server = app.listen(0, "127.0.0.1");
@@ -70,6 +72,39 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP and Postgres", () => {
     expect((await api(path, "PATCH", { url: "file:///tmp" })).status).toBe(400);
     expect((await api("/websites", "POST", { ...site, name: " " })).status).toBe(400);
     expect((await api(path)).body.url).toBe(site.url);
+  });
+
+  it("reports missing session configuration without breaking liveness", async () => {
+    vi.stubEnv("CLERK_SECRET_KEY", "");
+    try {
+      expect((await api("/healthz")).status).toBe(200);
+      expect((await api("/websites")).status).toBe(503);
+    } finally {
+      vi.stubEnv("CLERK_SECRET_KEY", "test-session-provider");
+    }
+  });
+
+  it("rejects malformed audit pagination instead of ignoring the window", async () => {
+    for (const query of ["limit=-1", "offset=-1", "offset=3.5", "limit=foo", "limit=0", "limit=201", "limit=1&limit=3"]) {
+      expect((await api("/audit-logs?" + query)).status).toBe(400);
+    }
+  });
+
+  it("deletes only an owned website and its operational records, retaining report snapshots", async () => {
+    const { body } = await api("/websites", "POST", site);
+    const path = "/websites/" + body.id;
+    const { rows: [scan] } = await pool.query("insert into scans (website_id,status,findings_count,completed_at) values ($1,'completed',1,now()) returning id", [body.id]);
+    await pool.query("insert into scan_findings (scan_id, title, severity, category, description) values ($1,'Sample','low','seo','Test')", [scan.id]);
+    const report = await api("/scans/" + scan.id + "/report", "POST");
+    expect(report.status).toBe(201);
+    expect((await api(path, "DELETE", undefined, other)).status).toBe(404);
+    expect((await api(path, "DELETE")).status).toBe(204);
+    expect((await api(path, "DELETE")).status).toBe(404);
+    expect((await api("/reports/" + report.body.id)).body).toMatchObject({ websiteId: null, scanId: scan.id });
+    for (const table of ["scans", "monitoring_config", "alerts"]) {
+      expect((await pool.query("select id from " + table + " where website_id=$1", [body.id])).rows).toEqual([]);
+    }
+    expect((await pool.query("select id from scan_findings where scan_id=$1", [scan.id])).rows).toEqual([]);
   });
 
   it("validates company profiles and atomically saves concurrent onboarding", async () => {

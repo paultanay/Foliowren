@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { getAuthContext } from "../lib/auth";
 import { websiteUrl } from "../lib/siteInput";
-import { db, websitesTable, scansTable, alertsTable, monitoringConfigTable } from "@business-shield/db";
-import { eq, and, desc } from "drizzle-orm";
+import { db, websitesTable, scansTable, alertsTable, monitoringConfigTable, scanFindingsTable, reportsTable, policiesTable } from "@business-shield/db";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import {
   CreateWebsiteBody,
   UpdateWebsiteBody,
@@ -109,10 +109,25 @@ router.delete("/:id", async (req, res) => {
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
   const id = parseInt(req.params.id);
-  await db
-    .delete(websitesTable)
-    .where(and(eq(websitesTable.id, id), eq(websitesTable.userId, userId)));
+  const deleted = await db.transaction(async tx => {
+    const [site] = await tx.select({ id: websitesTable.id }).from(websitesTable)
+      .where(and(eq(websitesTable.id, id), eq(websitesTable.userId, userId))).for("update");
+    if (!site) return false;
 
+    const scans = tx.select({ id: scansTable.id }).from(scansTable).where(eq(scansTable.websiteId, id));
+    await tx.delete(scanFindingsTable).where(inArray(scanFindingsTable.scanId, scans));
+    await tx.delete(scansTable).where(eq(scansTable.websiteId, id));
+    await tx.delete(monitoringConfigTable).where(eq(monitoringConfigTable.websiteId, id));
+    // Keep independently saved snapshots and history without a broken website link.
+    for (const table of [alertsTable, reportsTable, policiesTable]) {
+      await tx.update(table).set({ websiteId: null })
+        .where(and(eq(table.userId, userId), eq(table.websiteId, id)));
+    }
+    await tx.delete(websitesTable).where(eq(websitesTable.id, id));
+    return true;
+  });
+
+  if (!deleted) return res.status(404).json({ error: "Website not found" });
   return res.status(204).send();
 });
 
