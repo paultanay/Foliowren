@@ -34,7 +34,7 @@ async function run() {
     };
     const report = {
       id: 5, scanId: 11, websiteId: 3, title: "Report <em>new</em>", createdAt, status: "ready",
-      complianceScore: 0, riskScore: null, executiveSummary: "Review required", recommendations: "Fix <label>",
+      complianceScore: 0, riskScore: null, executiveSummary: "Review required\nDocument SHA-256 · " + "a".repeat(64), recommendations: "Fix <label>",
     };
     const scans = [
       { id: 10, websiteId: 3, createdAt, status: "failed" },
@@ -146,6 +146,7 @@ async function run() {
     await page.getByRole("option", { name: /Scan #11/ }).click();
     await dialog.getByRole("button", { name: "Generate Report" }).click();
     await dialog.getByText("Review required").waitFor();
+    await fitsMobile(dialog.getByText("Document SHA-256"));
     await dialog.getByText("Check score 0/100").waitFor();
     const text = await download(button("Download text"));
     assert(text.includes("Fix <label>") && text.includes("Check score 0/100") && !text.includes("null"));

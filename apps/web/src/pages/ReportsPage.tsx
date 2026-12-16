@@ -239,14 +239,14 @@ export function ReportsPage() {
               {viewReport?.executiveSummary && (
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Executive Summary</p>
-                  <p className="whitespace-pre-wrap text-sm text-muted-foreground leading-relaxed">{viewReport.executiveSummary}</p>
+                  <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-muted-foreground leading-relaxed">{viewReport.executiveSummary}</p>
                 </div>
               )}
               {viewReport?.recommendations && (
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Findings and next steps</p>
                   <div className="rounded-xl bg-muted/30 border border-border p-4">
-                    <pre className="text-sm whitespace-pre-wrap text-muted-foreground leading-relaxed font-sans">
+                    <pre className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground leading-relaxed font-sans">
                       {viewReport.recommendations}
                     </pre>
                   </div>
@@ -313,7 +313,7 @@ export function ReportsPage() {
                     )}
 
                     {report.executiveSummary && (
-                      <p className="whitespace-pre-wrap text-xs text-muted-foreground line-clamp-3 mb-4 flex-1">
+                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-xs text-muted-foreground line-clamp-3 mb-4 flex-1">
                         {report.executiveSummary}
                       </p>
                     )}
