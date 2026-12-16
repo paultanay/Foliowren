@@ -6,7 +6,7 @@ export const scansTable = pgTable("scans", {
   id: serial("id").primaryKey(),
   websiteId: integer("website_id").notNull(),
   status: text("status").notNull().default("queued"),
-  scanTypes: json("scan_types").$type<string[]>().notNull().default(["accessibility", "ssl", "security", "privacy", "seo", "performance"]),
+  scanTypes: json("scan_types").$type<string[]>().notNull().default(["accessibility", "security", "privacy", "seo"]),
   riskScore: integer("risk_score"),
   complianceScore: integer("compliance_score"),
   summary: text("summary"),

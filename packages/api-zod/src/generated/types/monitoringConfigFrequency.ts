@@ -13,4 +13,5 @@ export const MonitoringConfigFrequency = {
   hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
+  monthly: 'monthly',
 } as const;

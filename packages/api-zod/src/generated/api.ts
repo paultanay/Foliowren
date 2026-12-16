@@ -30,7 +30,7 @@ export const ListWebsitesResponseItem = zod.object({
   "lastScannedAt": zod.string().nullish(),
   "nextScanAt": zod.string().nullish(),
   "monitoringEnabled": zod.boolean().optional(),
-  "scanFrequency": zod.enum(['daily', 'weekly', 'monthly', 'null']).nullish(),
+  "scanFrequency": zod.union([zod.literal('hourly'),zod.literal('daily'),zod.literal('weekly'),zod.literal('monthly'),zod.literal(null)]).nullish(),
   "sslExpiresAt": zod.string().nullish(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -45,7 +45,7 @@ export const CreateWebsiteBody = zod.object({
   "url": zod.string().url(),
   "name": zod.string(),
   "monitoringEnabled": zod.boolean().optional(),
-  "scanFrequency": zod.enum(['daily', 'weekly', 'monthly']).optional()
+  "scanFrequency": zod.enum(['hourly', 'daily', 'weekly', 'monthly']).optional()
 })
 
 
@@ -67,7 +67,7 @@ export const GetWebsiteResponse = zod.object({
   "lastScannedAt": zod.string().nullish(),
   "nextScanAt": zod.string().nullish(),
   "monitoringEnabled": zod.boolean().optional(),
-  "scanFrequency": zod.enum(['daily', 'weekly', 'monthly', 'null']).nullish(),
+  "scanFrequency": zod.union([zod.literal('hourly'),zod.literal('daily'),zod.literal('weekly'),zod.literal('monthly'),zod.literal(null)]).nullish(),
   "sslExpiresAt": zod.string().nullish(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -86,7 +86,7 @@ export const UpdateWebsiteBody = zod.object({
   "url": zod.string().optional(),
   "status": zod.enum(['active', 'paused']).optional(),
   "monitoringEnabled": zod.boolean().optional(),
-  "scanFrequency": zod.enum(['daily', 'weekly', 'monthly']).optional()
+  "scanFrequency": zod.enum(['hourly', 'daily', 'weekly', 'monthly']).optional()
 })
 
 export const UpdateWebsiteResponse = zod.object({
@@ -100,7 +100,7 @@ export const UpdateWebsiteResponse = zod.object({
   "lastScannedAt": zod.string().nullish(),
   "nextScanAt": zod.string().nullish(),
   "monitoringEnabled": zod.boolean().optional(),
-  "scanFrequency": zod.enum(['daily', 'weekly', 'monthly', 'null']).nullish(),
+  "scanFrequency": zod.union([zod.literal('hourly'),zod.literal('daily'),zod.literal('weekly'),zod.literal('monthly'),zod.literal(null)]).nullish(),
   "sslExpiresAt": zod.string().nullish(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -148,7 +148,7 @@ export const TriggerScanParams = zod.object({
   "id": zod.coerce.number()
 })
 
-export const triggerScanBodyScanTypesDefault = [`accessibility`, `ssl`, `security`, `privacy`, `seo`, `performance`];
+export const triggerScanBodyScanTypesDefault = [`accessibility`, `security`, `privacy`, `seo`];
 
 export const TriggerScanBody = zod.object({
   "scanTypes": zod.array(zod.string()).default(triggerScanBodyScanTypesDefault)
@@ -215,7 +215,7 @@ export const GetMonitoringConfigResponse = zod.object({
   "id": zod.number(),
   "websiteId": zod.number(),
   "enabled": zod.boolean(),
-  "frequency": zod.enum(['hourly', 'daily', 'weekly']),
+  "frequency": zod.enum(['hourly', 'daily', 'weekly', 'monthly']),
   "alertChannels": zod.array(zod.string()),
   "emailAlerts": zod.boolean().optional(),
   "slackWebhookUrl": zod.string().nullish(),
@@ -235,7 +235,7 @@ export const UpsertMonitoringConfigParams = zod.object({
 
 export const UpsertMonitoringConfigBody = zod.object({
   "enabled": zod.boolean().optional(),
-  "frequency": zod.enum(['hourly', 'daily', 'weekly']).optional(),
+  "frequency": zod.enum(['hourly', 'daily', 'weekly', 'monthly']).optional(),
   "emailAlerts": zod.boolean().optional(),
   "slackWebhookUrl": zod.string().nullish(),
   "discordWebhookUrl": zod.string().nullish(),
@@ -246,7 +246,7 @@ export const UpsertMonitoringConfigResponse = zod.object({
   "id": zod.number(),
   "websiteId": zod.number(),
   "enabled": zod.boolean(),
-  "frequency": zod.enum(['hourly', 'daily', 'weekly']),
+  "frequency": zod.enum(['hourly', 'daily', 'weekly', 'monthly']),
   "alertChannels": zod.array(zod.string()),
   "emailAlerts": zod.boolean().optional(),
   "slackWebhookUrl": zod.string().nullish(),
@@ -635,3 +635,5 @@ export const ListAuditLogsResponseItem = zod.object({
   "createdAt": zod.string()
 })
 export const ListAuditLogsResponse = zod.array(ListAuditLogsResponseItem)
+
+

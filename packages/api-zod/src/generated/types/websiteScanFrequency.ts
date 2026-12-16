@@ -13,8 +13,8 @@ export type WebsiteScanFrequency = typeof WebsiteScanFrequency[keyof typeof Webs
 
 
 export const WebsiteScanFrequency = {
+  hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
   monthly: 'monthly',
-  null: 'null',
 } as const;

@@ -25,10 +25,10 @@ export type WebsiteScanFrequency = typeof WebsiteScanFrequency[keyof typeof Webs
 
 
 export const WebsiteScanFrequency = {
+  hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
   monthly: 'monthly',
-  null: 'null',
 } as const;
 
 export interface Website {
@@ -58,6 +58,7 @@ export type WebsiteInputScanFrequency = typeof WebsiteInputScanFrequency[keyof t
 
 
 export const WebsiteInputScanFrequency = {
+  hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
   monthly: 'monthly',
@@ -82,6 +83,7 @@ export type WebsiteUpdateScanFrequency = typeof WebsiteUpdateScanFrequency[keyof
 
 
 export const WebsiteUpdateScanFrequency = {
+  hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
   monthly: 'monthly',
@@ -185,6 +187,7 @@ export const MonitoringConfigFrequency = {
   hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
+  monthly: 'monthly',
 } as const;
 
 export interface MonitoringConfig {
@@ -211,6 +214,7 @@ export const MonitoringConfigInputFrequency = {
   hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
+  monthly: 'monthly',
 } as const;
 
 export interface MonitoringConfigInput {
@@ -602,3 +606,4 @@ export type ListAuditLogsParams = {
 limit?: number;
 offset?: number;
 };
+

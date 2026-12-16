@@ -10,6 +10,7 @@ export type WebsiteUpdateScanFrequency = typeof WebsiteUpdateScanFrequency[keyof
 
 
 export const WebsiteUpdateScanFrequency = {
+  hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
   monthly: 'monthly',

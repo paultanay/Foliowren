@@ -722,7 +722,7 @@ components:
           type: boolean
         scanFrequency:
           type: ["string", "null"]
-          enum: [daily, weekly, monthly, "null"]
+          enum: [hourly, daily, weekly, monthly, null]
         sslExpiresAt:
           type: ["string", "null"]
         createdAt:
@@ -743,7 +743,7 @@ components:
           type: boolean
         scanFrequency:
           type: string
-          enum: [daily, weekly, monthly]
+          enum: [hourly, daily, weekly, monthly]
 
     WebsiteUpdate:
       type: object
@@ -759,7 +759,7 @@ components:
           type: boolean
         scanFrequency:
           type: string
-          enum: [daily, weekly, monthly]
+          enum: [hourly, daily, weekly, monthly]
 
     # ── Scans ─────────────────────────────────────────────────────────────────
     Scan:
@@ -805,7 +805,7 @@ components:
           type: array
           items:
             type: string
-          default: [accessibility, ssl, security, privacy, seo, performance]
+          default: [accessibility, security, privacy, seo]
 
     # ── Findings ──────────────────────────────────────────────────────────────
     ScanFinding:
@@ -852,7 +852,7 @@ components:
           type: boolean
         frequency:
           type: string
-          enum: [hourly, daily, weekly]
+          enum: [hourly, daily, weekly, monthly]
         alertChannels:
           type: array
           items:
@@ -877,7 +877,7 @@ components:
           type: boolean
         frequency:
           type: string
-          enum: [hourly, daily, weekly]
+          enum: [hourly, daily, weekly, monthly]
         emailAlerts:
           type: boolean
         slackWebhookUrl:
