@@ -102,7 +102,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
   };
 
   const canNext = [
-    name.trim().length >= 2,
+    name.trim().length >= 2 && (!websiteUrl || (/^https?:\/\//i.test(websiteUrl) && URL.canParse(websiteUrl))),
     industry !== "",
     country !== "" && size !== "",
     true,
@@ -110,7 +110,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
   ][step];
 
   async function handleFinish() {
-    await completeOnboarding.mutateAsync({
+    completeOnboarding.mutate({
       data: {
         name,
         industry: industry as any,
@@ -119,9 +119,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
         primaryConcerns: concerns,
         websiteUrl: websiteUrl || undefined,
       },
-    });
-    onComplete();
-    setLocation("/websites");
+    }, { onSuccess: () => { onComplete(); setLocation("/websites"); } });
   }
 
   const industryObj = INDUSTRIES.find(i => i.value === industry);
@@ -135,7 +133,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
         {/* Logo */}
         <div className="flex items-center gap-2 justify-center mb-8">
           <Shield className="h-7 w-7 text-primary" />
-          <span className="font-bold text-xl tracking-tight">BusinessShield AI</span>
+          <span className="font-bold text-xl tracking-tight">BusinessShield</span>
         </div>
 
         {/* Step indicator */}
@@ -161,7 +159,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
             {step === 0 && (
               <div className="bg-card border border-border rounded-2xl p-8">
                 <h1 className="text-2xl font-bold mb-1">Welcome to BusinessShield</h1>
-                <p className="text-muted-foreground mb-8">Let's set up your compliance profile. We'll personalize everything to your specific business context.</p>
+                <p className="text-muted-foreground mb-8">Let's set up your compliance profile. Your country and preferences help select privacy checks.</p>
                 <div className="space-y-5">
                   <div>
                     <label className="text-sm font-medium mb-2 block">Company / Organization name *</label>
@@ -178,14 +176,14 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
                     <Input
                       value={websiteUrl}
                       onChange={e => setWebsiteUrl(e.target.value)}
-                      placeholder="https://yourcompany.com"
+                      type="url" placeholder="https://yourcompany.com"
                       className="h-11"
                     />
                   </div>
                 </div>
                 <div className="mt-4 p-3 rounded-lg bg-primary/5 border border-primary/10 flex gap-2.5 text-sm text-muted-foreground">
                   <Shield className="h-4 w-4 text-primary mt-0.5 flex-shrink-0" />
-                  <span>Your data is private. We use this to personalize AI compliance advice — we never sell or share business information.</span>
+                  <span>Use the organization profile to guide checks. Add individual pages for scanning in Websites.</span>
                 </div>
               </div>
             )}
@@ -267,12 +265,12 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
               <div className="bg-card border border-border rounded-2xl p-8">
                 <h1 className="text-2xl font-bold mb-1">What compliance matters most?</h1>
                 <p className="text-muted-foreground mb-2">
-                  We've pre-selected the most relevant frameworks for a <strong>{industryObj?.label}</strong> company in <strong>{COUNTRIES.find(c => c.value === country)?.label ?? country}</strong>. Adjust as needed.
+                  Suggested review topics for a <strong>{industryObj?.label}</strong> company in <strong>{COUNTRIES.find(c => c.value === country)?.label ?? country}</strong>. These are interests, not a determination of legal coverage.
                 </p>
                 {concerns.length > 0 && (
                   <div className="mb-4 flex items-center gap-1.5">
                     <CheckCircle2 className="h-4 w-4 text-primary" />
-                    <span className="text-sm text-primary">{concerns.length} framework{concerns.length !== 1 ? "s" : ""} selected — AI will prioritize these in all scans and advice</span>
+                    <span className="text-sm text-primary">{concerns.length} framework{concerns.length !== 1 ? "s" : ""} selected — these topics are saved as preferences</span>
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-3">
@@ -311,13 +309,13 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
                 </div>
                 <h1 className="text-2xl font-bold mb-2">Your compliance profile is ready</h1>
                 <p className="text-muted-foreground mb-6">
-                  BusinessShield AI is configured for <strong>{name}</strong> — a <strong>{industryObj?.label}</strong> company in <strong>{COUNTRIES.find(c => c.value === country)?.label ?? country}</strong>.
+                  BusinessShield is configured for <strong>{name}</strong> — a <strong>{industryObj?.label}</strong> company in <strong>{COUNTRIES.find(c => c.value === country)?.label ?? country}</strong>.
                 </p>
 
                 <div className="bg-muted/30 rounded-xl p-4 text-left mb-6 space-y-2">
-                  <div className="text-sm font-medium mb-3">Your personalized compliance stack:</div>
+                  <div className="text-sm font-medium mb-3">Topics for review</div>
                   {concerns.length === 0 && (
-                    <div className="text-sm text-muted-foreground">General web compliance monitoring (WCAG, security headers, privacy).</div>
+                    <div className="text-sm text-muted-foreground">No additional topics selected.</div>
                   )}
                   {concerns.map(c => {
                     const concern = CONCERNS.find(x => x.value === c);
@@ -334,16 +332,19 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
 
                 <div className="text-xs text-muted-foreground mb-6 p-3 rounded-lg bg-amber-400/5 border border-amber-400/10 flex gap-2">
                   <AlertTriangle className="h-4 w-4 text-amber-400 flex-shrink-0 mt-0.5" />
-                  <span>AI-generated compliance advice is for guidance purposes. Consult qualified legal and security professionals for binding compliance obligations.</span>
+                  <span>Automated checks cover selected page signals. A reviewer must assess applicability and any remaining obligations.</span>
                 </div>
 
+                {completeOnboarding.isError && <p role="alert" className="mb-4 text-sm text-red-400">
+                  Could not save the profile. Check the website address and your connection, then try again.
+                </p>}
                 <Button
                   onClick={handleFinish}
                   disabled={completeOnboarding.isPending}
                   className="w-full h-11 gap-2 text-base"
                   size="lg"
                 >
-                  {completeOnboarding.isPending ? "Setting up..." : "Launch my compliance dashboard"}
+                  {completeOnboarding.isPending ? "Setting up..." : "Save and go to websites"}
                   <ArrowRight className="h-5 w-5" />
                 </Button>
               </div>
@@ -356,7 +357,7 @@ export function OnboardingPage({ onComplete }: { onComplete: () => void }) {
           <Button
             variant="ghost"
             onClick={() => setStep(s => s - 1)}
-            disabled={step === 0}
+            disabled={step === 0 || completeOnboarding.isPending}
             className="gap-2"
           >
             <ChevronLeft className="h-4 w-4" />
