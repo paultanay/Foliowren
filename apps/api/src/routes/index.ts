@@ -22,7 +22,7 @@ for (const child of [websitesRouter, scansRouter, monitoringRouter, alertsRouter
       if (!/^[1-9]\d{0,9}$/.test(value) || Number(value) > 2147483647) {
         return res.status(400).json({ error: "Expected a positive integer ID" });
       }
-      next();
+      return next();
     });
   }
 }

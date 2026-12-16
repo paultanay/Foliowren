@@ -10,7 +10,7 @@ const router = Router();
 
 router.use((req: RequestWithApiKeyUser, res, next) => {
   if (req.apiKeyUserId) return res.status(403).json({ error: "A browser session is required to manage keys" });
-  next();
+  return next();
 });
 
 function generateApiKey(): { key: string; prefix: string; hash: string } {
