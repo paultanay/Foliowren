@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none">
+  <defs>
+    <linearGradient id="canvas" x1="0" y1="0" x2="1" y2=".5">
+      <stop stop-color="#ffe0a4"/>
+      <stop offset=".22" stop-color="#f8ad5e"/>
+      <stop offset=".75" stop-color="#e8762e"/>
+      <stop offset="1" stop-color="#a84821"/>
+    </linearGradient>
+    <linearGradient id="flap" x1=".45" y1="0" x2=".55" y2="1">
+      <stop stop-color="#ffc377"/>
+      <stop offset=".35" stop-color="#f79947"/>
+      <stop offset="1" stop-color="#dd6527"/>
+    </linearGradient>
+    <linearGradient id="belt">
+      <stop stop-color="#162d2c"/>
+      <stop offset=".47" stop-color="#354640"/>
+      <stop offset="1" stop-color="#16221e"/>
+    </linearGradient>
+    <radialGradient id="shade">
+      <stop stop-color="#724427" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#704011" stop-opacity="0"/>
+    </radialGradient>
+    <g id="fastener">
+      <rect x="0" y="0" width="10" height="117" rx="2" fill="url(#belt)"/>
+      <path d="M2 5v105m6 0V5" stroke="#b3b497" opacity=".38" stroke-dasharray="1 2"/>
+      <rect x="-3" y="65" width="16" height="17" rx="4" fill="#111d1d" stroke="#172825"/>
+      <path d="M0 68h10m-10 10h10" stroke="#7c8378" stroke-linecap="round"/>
+      <rect x="1" y="70" width="8" height="6" rx="2" fill="#344242"/>
+      <path d="M-1 112h12v6H-1z" fill="#16211f"/>
+    </g>
+  </defs>
+  <ellipse cx="103" cy="180" rx="87" ry="12" fill="url(#shade)"/>
+  <g stroke-linejoin="round">
+    <path d="M70 37c0-30 47-30 47 0" stroke="#1c302d" stroke-width="8"/>
+    <path d="M70 32c4-21 39-21 46-2" stroke="#54645b" stroke-width="2"/>
+    <path d="M131 43c44-20 42 56 35 92l-16 33-12-17c24-65 9-97-6-95z" fill="url(#belt)" stroke="#1c302d" stroke-width="4"/>
+    <path d="M43 54q5-23 37-24l32 1q36 2 42 36l2 96q-2 19-25 19l-76-2q-19-3-17-25z" fill="url(#canvas)" stroke="#9d4b25" stroke-width="2"/>
+    <path d="M128 44q19 12 17 42l-1 72q-2 21-19 24" stroke="#95391d" stroke-width="3"/>
+    <path d="M126 44q17 10 16 44l-2 69q0 23-20 24" stroke="#ffc877" stroke-dasharray="2 2"/>
+    <path d="M143 105l17-1 1 46q-2 16-22 14z" fill="#a7461c" stroke="#7c3c24" stroke-width="2"/>
+    <path d="M142 108l18-3m-20 34 20-4" stroke="#22322c" stroke-width="6"/>
+    <path d="M39 106q-9 2-9 9l1 34q0 8 8 10" fill="#e47632" stroke="#b45322" stroke-width="2"/>
+    <path d="M37 149q54 12 104 2l17-6c3 25-3 38-31 38l-72-2q-22 0-18-32z" fill="url(#belt)"/>
+    <path d="M40 155q58 10 103 0l11-4" stroke="#e9ce9d" stroke-dasharray="2 2" opacity=".7"/>
+    <path d="M54 119q3-10 10-10h50q10 0 11 11v36q-2 11-14 11l-48-1q-14-2-12-14z" fill="url(#flap)" stroke="#ad4c20" stroke-width="2"/>
+    <path d="M54 123q31 3 67 1" stroke="#76351e" stroke-width="3"/>
+    <path d="M57 120q31 3 64 1" stroke="#ffc783" stroke-dasharray="2 2"/>
+    <path d="M111 123l3 15" stroke="#263934" stroke-width="4"/>
+    <path d="M39 68q11 40 55 38 35 1 48-27V58" fill="#873416" opacity=".55"/>
+    <path d="M41 54q10-28 48-25l22 2q31 1 35 32l-9 17q-20 25-59 20Q41 94 38 70z" fill="url(#flap)" stroke="#bb5724" stroke-width="2"/>
+    <path d="M43 60q3 31 39 35t53-18l8-13" stroke="#ffd394" stroke-dasharray="2 2"/>
+    <path d="M44 58q10-25 36-24" stroke="#ffcb83" stroke-width="3" stroke-linecap="round"/>
+    <rect x="74" y="55" width="28" height="21" rx="4" fill="#f6daab" stroke="#7f4628"/>
+    <path d="M78 70l8-10 5 7 3-3 5 6z" fill="#314137"/>
+    <use href="#fastener" transform="translate(57 33) rotate(2)"/>
+    <use href="#fastener" transform="translate(114 32) rotate(1)"/>
+  </g>
+</svg>
