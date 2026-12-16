@@ -3,11 +3,13 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import {
   useListReports, useGenerateReport, useListWebsites, useListScans,
-  getListReportsQueryKey,
+  getListReportsQueryKey, getListAlertsQueryKey, type Report,
 } from "@business-shield/api-client-react";
+import { Link } from "wouter";
+import { downloadDocument } from "@/lib/downloadDocument";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/shared/SeverityBadge";
-import { FileText, Download, Eye, Loader2, Plus, BarChart3, Clock, CheckCircle2 } from "lucide-react";
+import { FileText, Download, Eye, Loader2, Plus, BarChart3, Clock, CheckCircle2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -27,88 +29,85 @@ function ScanPickerSelect({
   value: string;
   onChange: (v: string) => void;
 }) {
-  const parsedId = parseInt(websiteId);
-  const { data: scans = [], isLoading } = useListScans(parsedId, {
-    query: { enabled: !!websiteId && !isNaN(parsedId), queryKey: ["listScans", parsedId] },
-  });
+  const { data: scans = [], isLoading, isError, refetch } = useListScans(Number(websiteId));
   const completed = scans.filter((s) => s.status === "completed");
+
+  if (isError) return <Button type="button" variant="outline" onClick={() => refetch()}>Retry loading scans</Button>;
+  if (websiteId && !isLoading && !completed.length) {
+    return <Link href={`/websites/${websiteId}`} className="block text-sm underline">No completed scans. Open website to run a scan.</Link>;
+  }
 
   return (
     <Select value={value} onValueChange={onChange} disabled={!websiteId || isLoading}>
-      <SelectTrigger>
+      <SelectTrigger id="report-scan">
         <SelectValue placeholder={!websiteId ? "Select a website first" : isLoading ? "Loading scans..." : "Select a scan"} />
       </SelectTrigger>
       <SelectContent>
-        {completed.length === 0 ? (
-          <SelectItem value="__empty__" disabled>No completed scans</SelectItem>
-        ) : (
-          completed.map((s) => (
-            <SelectItem key={s.id} value={String(s.id)}>
-              Scan #{s.id} - {new Date(s.createdAt).toLocaleDateString()} (Score: {s.complianceScore ?? "--"})
-            </SelectItem>
-          ))
-        )}
+        {completed.map((s) => (
+          <SelectItem key={s.id} value={String(s.id)}>
+            Scan #{s.id} - {new Date(s.completedAt ?? s.createdAt).toLocaleDateString()} (Score: {s.complianceScore ?? "--"})
+          </SelectItem>
+        ))}
       </SelectContent>
     </Select>
   );
 }
 
+function Scores({ report }: { report: Report }) {
+  if (report.riskScore == null && report.complianceScore == null) return null;
+  return (
+    <div className="flex gap-2 flex-wrap mb-4">
+      {report.riskScore != null && <Badge variant="outline">Risk: {report.riskScore}/100</Badge>}
+      {report.complianceScore != null && <Badge variant="outline">Compliance: {report.complianceScore}/100</Badge>}
+    </div>
+  );
+}
+
+function handleDownload(report: Report, format: "html" | "txt" = "html") {
+  const scores = [
+    report.riskScore != null && `Risk ${report.riskScore}/100`,
+    report.complianceScore != null && `Compliance ${report.complianceScore}/100`,
+  ].filter(Boolean).join(" · ");
+  downloadDocument({
+    filename: `scan-${report.scanId}-report-${report.id}`,
+    title: report.title,
+    createdAt: report.createdAt,
+    sections: [
+      { heading: "Scan scores", text: scores || "Unavailable" },
+      { heading: "Executive summary", text: report.executiveSummary || "Unavailable" },
+      { heading: "Findings and next steps", text: report.recommendations || "Unavailable" },
+    ],
+  }, format);
+}
+
 export function ReportsPage() {
-  const { data: reports, isLoading } = useListReports();
-  const { data: websites = [] } = useListWebsites();
+  const { data: reports, isLoading, isError, refetch } = useListReports({
+    query: {
+      queryKey: getListReportsQueryKey(),
+      refetchInterval: ({ state }) => state.data?.some((report) =>
+        report.status === "generating" && Date.now() - Date.parse(report.createdAt) < 120000
+      ) ? 3000 : false,
+    },
+  });
+  const { data: websites = [], isLoading: loadingSites, isError: sitesError, refetch: reloadSites } = useListWebsites();
   const [open, setOpen] = useState(false);
   const [selectedWebsite, setSelectedWebsite] = useState("");
   const [selectedScan, setSelectedScan] = useState("");
-  const [viewOpen, setViewOpen] = useState(false);
-  const [viewReport, setViewReport] = useState<any>(null);
+  const [viewReport, setViewReport] = useState<Report | null>(null);
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
-  function handleView(report: any) {
-    setViewReport(report);
-    setViewOpen(true);
-  }
-
-  function handleDownload(report: any) {
-    const lines: string[] = [
-      report.title,
-      "=".repeat(report.title.length),
-      "",
-      `Generated: ${new Date(report.createdAt).toLocaleString()}`,
-      report.riskScore !== null ? `Risk Score: ${report.riskScore}/100` : "",
-      report.complianceScore !== null ? `Compliance Score: ${report.complianceScore}%` : "",
-      "",
-    ].filter((l) => l !== undefined);
-
-    if (report.executiveSummary) {
-      lines.push("EXECUTIVE SUMMARY", "-".repeat(20), report.executiveSummary, "");
-    }
-    if (report.recommendations) {
-      lines.push("FULL REPORT", "-".repeat(20), report.recommendations);
-    }
-
-    const blob = new Blob([lines.join("\n")], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${(report.title || "report").replace(/\s+/g, "-").toLowerCase()}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    toast({ title: "Downloaded", description: `${report.title} saved as .txt` });
-  }
-
   const generateReport = useGenerateReport({
     mutation: {
-      onSuccess: () => {
-        toast({ title: "Report generation started", description: "Your report will be ready in moments." });
+      onSuccess: (report) => {
+        if (report.status === "ready") setViewReport(report);
+        queryClient.invalidateQueries({ queryKey: getListAlertsQueryKey() });
         queryClient.invalidateQueries({ queryKey: getListReportsQueryKey() });
         setOpen(false);
         setSelectedWebsite("");
         setSelectedScan("");
       },
-      onError: (err: any) => {
+      onError: (err) => {
         toast({ title: "Error", description: err.message, variant: "destructive" });
       },
     },
@@ -117,7 +116,7 @@ export function ReportsPage() {
   const handleGenerate = (e: React.FormEvent) => {
     e.preventDefault();
     const id = parseInt(selectedScan, 10);
-    if (!id) return;
+    if (!id || generateReport.isPending || sitesError) return;
     generateReport.mutate({ id });
   };
 
@@ -127,7 +126,7 @@ export function ReportsPage() {
   };
 
   const readyCount = reports?.filter((r) => r.status === "ready").length || 0;
-  const pendingCount = reports?.filter((r) => r.status !== "ready").length || 0;
+  const pendingCount = reports?.filter((r) => r.status === "generating").length || 0;
 
   return (
     <AppLayout>
@@ -145,14 +144,15 @@ export function ReportsPage() {
 
         {/* Stats bar */}
         {reports && reports.length > 0 && (
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[
               { icon: FileText, label: "Total Reports", value: reports.length, color: "text-primary" },
               { icon: CheckCircle2, label: "Ready", value: readyCount, color: "text-green-400" },
               { icon: Clock, label: "Generating", value: pendingCount, color: "text-amber-400" },
+              { icon: AlertCircle, label: "Failed", value: reports.length - readyCount - pendingCount, color: "text-destructive" },
             ].map((s) => (
               <div key={s.label} className="rounded-xl border border-border bg-card/50 p-4 flex items-center gap-3">
-                <div className={`flex h-9 w-9 items-center justify-center rounded-lg bg-muted/50`}>
+                <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-muted/50">
                   <s.icon className={`h-4 w-4 ${s.color}`} />
                 </div>
                 <div>
@@ -166,39 +166,41 @@ export function ReportsPage() {
 
         {/* Generate dialog */}
         <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setSelectedWebsite(""); setSelectedScan(""); } }}>
-          <DialogContent>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <BarChart3 className="h-5 w-5 text-primary" />
                 Generate Executive Report
               </DialogTitle>
               <DialogDescription>
-                Select a completed scan to generate a comprehensive compliance report.
+                Select a completed scan to review its scores, open findings and marked fixes.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleGenerate} className="space-y-4 py-2">
               <div className="space-y-2">
-                <Label>Website</Label>
-                <Select value={selectedWebsite} onValueChange={handleWebsiteChange}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose a website..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {websites.length === 0 ? (
-                      <SelectItem value="__empty__" disabled>No websites added</SelectItem>
-                    ) : (
-                      websites.map((w) => (
-                        <SelectItem key={w.id} value={String(w.id)}>
-                          {w.name} - {w.url}
-                        </SelectItem>
-                      ))
-                    )}
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="report-website">Website</Label>
+                {sitesError ? (
+                  <Button type="button" variant="outline" onClick={() => reloadSites()}>Retry loading websites</Button>
+                ) : !loadingSites && !websites.length ? (
+                  <Link href="/websites" className="block text-sm underline">Add a website to run a scan</Link>
+                ) : (
+                  <Select value={selectedWebsite} onValueChange={handleWebsiteChange} disabled={loadingSites}>
+                    <SelectTrigger id="report-website">
+                      <SelectValue placeholder="Choose a website..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {websites.map((w) => (
+                          <SelectItem key={w.id} value={String(w.id)}>
+                            {w.name} - {w.url}
+                          </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
 
               <div className="space-y-2">
-                <Label>Scan</Label>
+                <Label htmlFor="report-scan">Scan</Label>
                 <ScanPickerSelect
                   websiteId={selectedWebsite}
                   value={selectedScan}
@@ -210,8 +212,8 @@ export function ReportsPage() {
               </div>
 
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-                <Button type="submit" disabled={!selectedScan || generateReport.isPending} className="gap-2">
+                <Button type="button" variant="outline" onClick={() => { setOpen(false); handleWebsiteChange(""); }}>Cancel</Button>
+                <Button type="submit" disabled={!selectedScan || sitesError || generateReport.isPending} className="gap-2">
                   {generateReport.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                   Generate Report
                 </Button>
@@ -221,52 +223,41 @@ export function ReportsPage() {
         </Dialog>
 
         {/* View Report Dialog */}
-        <Dialog open={viewOpen} onOpenChange={setViewOpen}>
-          <DialogContent className="max-w-2xl">
+        <Dialog open={!!viewReport} onOpenChange={(open) => { if (!open) setViewReport(null); }}>
+          <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <FileText className="h-5 w-5 text-primary" />
                 {viewReport?.title}
               </DialogTitle>
               <DialogDescription>
-                Generated {viewReport && new Date(viewReport.createdAt).toLocaleString()}
+                Generated {viewReport && new Date(viewReport.createdAt).toLocaleString()}. Open the HTML file in a browser to print or save as PDF.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 max-h-[55vh] overflow-y-auto pr-1">
-              {(viewReport?.riskScore !== null || viewReport?.complianceScore !== null) && (
-                <div className="flex gap-3 flex-wrap">
-                  {viewReport?.riskScore !== null && (
-                    <Badge variant="outline">Risk: {viewReport?.riskScore}/100</Badge>
-                  )}
-                  {viewReport?.complianceScore !== null && (
-                    <Badge variant="outline" className="text-green-400 border-green-400/30">
-                      Compliance: {viewReport?.complianceScore}%
-                    </Badge>
-                  )}
-                </div>
-              )}
+              {viewReport && <Scores report={viewReport} />}
               {viewReport?.executiveSummary && (
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Executive Summary</p>
-                  <p className="text-sm text-muted-foreground leading-relaxed">{viewReport.executiveSummary}</p>
+                  <p className="whitespace-pre-wrap text-sm text-muted-foreground leading-relaxed">{viewReport.executiveSummary}</p>
                 </div>
               )}
               {viewReport?.recommendations && (
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Full Report</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Findings and next steps</p>
                   <div className="rounded-xl bg-muted/30 border border-border p-4">
-                    <pre className="text-sm whitespace-pre-wrap text-muted-foreground leading-relaxed font-mono">
+                    <pre className="text-sm whitespace-pre-wrap text-muted-foreground leading-relaxed font-sans">
                       {viewReport.recommendations}
                     </pre>
                   </div>
                 </div>
               )}
             </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setViewOpen(false)}>Close</Button>
+            <DialogFooter className="gap-2">
+              <Button variant="outline" onClick={() => viewReport && handleDownload(viewReport, "txt")}>Download text</Button>
               <Button onClick={() => viewReport && handleDownload(viewReport)} className="gap-2">
                 <Download className="h-4 w-4" />
-                Download
+                Download HTML
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -274,7 +265,12 @@ export function ReportsPage() {
 
         {/* Reports grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {isLoading ? (
+          {isError ? (
+            <div role="alert" className="space-y-3">
+              <p>Could not load reports.</p>
+              <Button variant="outline" onClick={() => refetch()}>Retry</Button>
+            </div>
+          ) : isLoading ? (
             Array.from({ length: 3 }).map((_, i) => (
               <Card key={i}>
                 <CardContent className="p-6 space-y-4">
@@ -293,7 +289,7 @@ export function ReportsPage() {
                 transition={{ delay: i * 0.07 }}
               >
                 <Card className="hover:border-primary/40 transition-colors flex flex-col h-full">
-                  <CardContent className="p-6 flex flex-col h-full">
+                  <CardContent className="p-6 flex flex-col h-full [overflow-wrap:anywhere]">
                     <div className="flex justify-between items-start mb-4">
                       <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center">
                         <FileText className="h-5 w-5 text-blue-400" />
@@ -308,21 +304,16 @@ export function ReportsPage() {
                       })}
                     </p>
 
-                    {report.riskScore !== null && (
-                      <div className="flex gap-3 mb-4">
-                        <Badge variant="outline" className="text-xs">
-                          Risk: {report.riskScore}
-                        </Badge>
-                        {report.complianceScore !== null && (
-                          <Badge variant="outline" className="text-xs text-green-400 border-green-400/30">
-                            Compliance: {report.complianceScore}%
-                          </Badge>
-                        )}
-                      </div>
+                    <Scores report={report} />
+                    {report.status === "failed" && (
+                      <p className="text-sm mb-4">Generate a new report from a completed scan.</p>
+                    )}
+                    {report.status === "generating" && Date.now() - Date.parse(report.createdAt) >= 120000 && (
+                      <p className="text-sm mb-4">This report may have stalled. Try generating it again.</p>
                     )}
 
                     {report.executiveSummary && (
-                      <p className="text-xs text-muted-foreground line-clamp-3 mb-4 flex-1">
+                      <p className="whitespace-pre-wrap text-xs text-muted-foreground line-clamp-3 mb-4 flex-1">
                         {report.executiveSummary}
                       </p>
                     )}
@@ -332,7 +323,7 @@ export function ReportsPage() {
                         variant="outline"
                         className="flex-1 gap-2"
                         disabled={report.status !== "ready"}
-                        onClick={() => report.status === "ready" && handleView(report)}
+                        onClick={() => report.status === "ready" && setViewReport(report)}
                       >
                         <Eye className="h-3.5 w-3.5" />
                         View
@@ -340,6 +331,7 @@ export function ReportsPage() {
                       <Button
                         variant="outline"
                         size="icon"
+                        aria-label={`Download HTML for ${report.title}`}
                         disabled={report.status !== "ready"}
                         className="flex-shrink-0"
                         onClick={() => report.status === "ready" && handleDownload(report)}
