@@ -45,5 +45,12 @@ jobs:
           test -z "$(git ls-files -o --exclude-standard packages/api-client-react packages/api-zod)"
       - run: pnpm run test
       - run: pnpm run build
+      - name: Test the compiled API
+        run: |
+          PORT=28080 NODE_ENV=production node apps/api/dist/index.mjs &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:28080/api/healthz
+          node packages/db/scripts/check-api.mjs
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm run test:browser
