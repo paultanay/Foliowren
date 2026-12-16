@@ -1,3 +1,4 @@
+import { collectWebsiteEvidence } from "./websiteEvidence";
 import { resolveCoverageProfile, type CoverageProfile } from "./complianceCoverage";
 
 export type FindingCategory = "accessibility" | "ssl" | "security" | "privacy" | "seo" | "performance" | "legal";
@@ -22,6 +23,7 @@ export type WebsiteDocumentInput = {
   status: number;
   headers: HeaderInput;
   html: string;
+  scanTypes?: string[];
   industry?: string;
   country?: string | null;
   primaryConcerns?: string[];
@@ -70,19 +72,48 @@ const INDUSTRY_RISK_MULTIPLIER: Record<string, number> = {
   other: 1,
 };
 
+const IMPLEMENTED_CHECKS = ["accessibility", "security", "privacy", "seo"];
+
+export function resolveScanTypes(
+  requested: string[] | undefined,
+  context: Pick<WebsiteDocumentInput, "country" | "primaryConcerns">,
+): string[] | null {
+  const coverage = resolveCoverageProfile(context);
+  const available = IMPLEMENTED_CHECKS.filter((type) =>
+    type !== "privacy" || coverage.appliesGdpr || coverage.appliesEprivacy || coverage.appliesCcpa,
+  );
+  if (!requested || (requested.length === 1 && requested[0] === "full")) return available;
+  if (!requested.length || requested.some((type) => !available.includes(type))) return null;
+  return available.filter((type) => requested.includes(type));
+}
+
 export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScanAnalysis {
+  if (input.status !== 200 || !input.html.trim()) throw new Error("No successful HTML page to analyze.");
+  const scanTypes = resolveScanTypes(input.scanTypes, input);
+  if (!scanTypes) throw new Error("No applicable checks for the requested scan types.");
   const finalUrl = input.finalUrl ?? input.url;
   const isHttps = finalUrl.toLowerCase().startsWith("https://");
   const coverage = resolveCoverageProfile({
     country: input.country,
     primaryConcerns: input.primaryConcerns,
   });
-  const findings: ScannerFinding[] = [];
+  const candidates: ScannerFinding[] = [];
+  const evidence = collectWebsiteEvidence(input.html);
+
+  if (!isHttps) {
+    candidates.push({
+      category: "security",
+      severity: "high",
+      title: "Page served over unencrypted HTTP",
+      description: "The final page was retrieved without HTTPS.",
+      recommendation: "Enable HTTPS and redirect HTTP requests to HTTPS.",
+    });
+  }
 
   if (!getHeader(input.headers, "content-security-policy")) {
-    findings.push({
+    candidates.push({
       category: "security",
-      severity: "critical",
+      severity: "medium",
       title: "Missing Content Security Policy header",
       description: "No Content-Security-Policy header was detected in the scanned response.",
       recommendation: "Add a restrictive Content-Security-Policy header and prefer nonce-based script execution for dynamic apps.",
@@ -91,7 +122,7 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
   }
 
   if (isHttps && !getHeader(input.headers, "strict-transport-security")) {
-    findings.push({
+    candidates.push({
       category: "security",
       severity: "high",
       title: "Missing HTTP Strict Transport Security header",
@@ -101,8 +132,8 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  if (coverage.appliesGdpr && !hasLinkWithAnyTerm(input.html, ["privacy", "data-protection", "data protection"])) {
-    findings.push({
+  if (coverage.appliesGdpr && !evidence.hasPrivacyLink) {
+    candidates.push({
       category: "privacy",
       severity: "high",
       title: "Privacy policy link not detected",
@@ -111,8 +142,8 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  if (coverage.appliesEprivacy && !hasCookieControls(input.html)) {
-    findings.push({
+  if (coverage.appliesEprivacy && !evidence.hasCookieControls) {
+    candidates.push({
       category: "privacy",
       severity: "high",
       title: "Cookie controls not detected",
@@ -121,8 +152,8 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  if (coverage.appliesCcpa && !hasCaliforniaOptOutLink(input.html)) {
-    findings.push({
+  if (coverage.appliesCcpa && !evidence.hasOptOutLink) {
+    candidates.push({
       category: "privacy",
       severity: "high",
       title: "Do Not Sell or Share link not detected",
@@ -131,8 +162,8 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  if (!hasMetaDescription(input.html)) {
-    findings.push({
+  if (!evidence.hasDescription) {
+    candidates.push({
       category: "seo",
       severity: "medium",
       title: "Missing meta description",
@@ -141,9 +172,9 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  const imageWithoutAlt = findFirstImageWithoutAlt(input.html);
+  const imageWithoutAlt = evidence.imageWithoutAlt;
   if (imageWithoutAlt) {
-    findings.push({
+    candidates.push({
       category: "accessibility",
       severity: "high",
       title: "Images missing alt attributes",
@@ -154,9 +185,9 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  const unlabeledControl = findFirstUnlabeledFormControl(input.html);
+  const unlabeledControl = evidence.unlabeledControl;
   if (unlabeledControl) {
-    findings.push({
+    candidates.push({
       category: "accessibility",
       severity: "medium",
       title: "Form controls missing accessible labels",
@@ -167,20 +198,21 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
     });
   }
 
-  const mixedScript = isHttps ? findFirstMixedContentScript(input.html) : null;
+  const mixedScript = isHttps ? evidence.mixedScript : null;
   if (mixedScript) {
-    findings.push({
+    candidates.push({
       category: "security",
       severity: "high",
       title: "Mixed-content script detected",
-      description: "An HTTPS page loads a script over HTTP, which can allow network attackers to modify executable code.",
+      description: "The scanned HTML references an HTTP script on an HTTPS page. Browsers may block the script.",
       recommendation: "Load all scripts over HTTPS and pin trusted third-party scripts where possible.",
       codeSnippet: mixedScript,
     });
   }
 
+  const findings = candidates.filter((finding) => scanTypes.includes(finding.category));
   const scores = calculateScanScores(findings, input.industry);
-  const frameworkLabel = getFrameworkLabel(coverage, input.industry);
+  const frameworkLabel = scanTypes.map((type) => type === "seo" ? "SEO" : type).join(", ");
 
   return {
     finalUrl,
@@ -203,7 +235,7 @@ export function calculateScanScores(findings: ScannerFinding[], industry = "othe
   const mediumCount = findings.filter((finding) => finding.severity === "medium").length;
   const lowCount = findings.filter((finding) => finding.severity === "low").length;
   const rawRisk = findings.reduce((total, finding) => total + SEVERITY_WEIGHT[finding.severity], 0);
-  const multiplier = INDUSTRY_RISK_MULTIPLIER[industry] ?? INDUSTRY_RISK_MULTIPLIER.other;
+  const multiplier = Object.hasOwn(INDUSTRY_RISK_MULTIPLIER, industry) ? INDUSTRY_RISK_MULTIPLIER[industry] : 1;
   const riskScore = Math.min(100, Math.max(0, Math.round(rawRisk * multiplier)));
   const complianceScore = Math.min(100, Math.max(0, 100 - riskScore));
 
@@ -223,10 +255,11 @@ export function summarizeScan(input: {
   scores: ScanScores;
   frameworkLabel: string;
 }): string {
+  const page = new URL(input.url);
   return [
-    `Evidence-based ${input.frameworkLabel} scan of ${input.url}.`,
+    `Static checks on one page at ${page.origin}${page.pathname} covered ${input.frameworkLabel}.`,
     `Found ${input.findings.length} findings: ${input.scores.criticalCount} critical, ${input.scores.highCount} high, ${input.scores.mediumCount} medium, ${input.scores.lowCount} low.`,
-    `Risk score ${input.scores.riskScore}/100 and compliance score ${input.scores.complianceScore}/100.`,
+    `Heuristic risk score ${input.scores.riskScore}/100 and compliance score ${input.scores.complianceScore}/100. These scores cannot establish legal compliance.`,
   ].join(" ");
 }
 
@@ -255,92 +288,4 @@ function getHeader(headers: HeaderInput, name: string): string | undefined {
   const value = entry?.[1];
 
   return Array.isArray(value) ? value.join(", ") : value;
-}
-
-function hasMetaDescription(html: string): boolean {
-  return /<meta\b(?=[^>]*\bname=["']description["'])(?=[^>]*\bcontent=["'][^"']+["'])[^>]*>/i.test(html);
-}
-
-function hasLinkWithAnyTerm(html: string, terms: string[]): boolean {
-  const normalizedTerms = terms.map((term) => term.toLowerCase());
-  const linkRegex = /<a\b[^>]*>[\s\S]*?<\/a>/gi;
-  const matches = html.match(linkRegex) ?? [];
-
-  return matches.some((link) => {
-    const normalized = link.toLowerCase();
-    return normalizedTerms.some((term) => normalized.includes(term));
-  });
-}
-
-function hasCookieControls(html: string): boolean {
-  const normalized = html.toLowerCase();
-
-  return (
-    hasLinkWithAnyTerm(html, ["cookie", "consent"]) ||
-    normalized.includes("cookie settings") ||
-    normalized.includes("cookie preferences") ||
-    normalized.includes("manage cookies") ||
-    normalized.includes("consent")
-  );
-}
-
-function hasCaliforniaOptOutLink(html: string): boolean {
-  return hasLinkWithAnyTerm(html, [
-    "do not sell",
-    "do not share",
-    "limit use of sensitive",
-    "your privacy choices",
-    "privacy choices",
-  ]);
-}
-
-function findFirstImageWithoutAlt(html: string): string | null {
-  const imageTags = html.match(/<img\b[^>]*>/gi) ?? [];
-  const tag = imageTags.find((candidate) => !/\balt\s*=/i.test(candidate));
-
-  return tag ? normalizeTag(tag) : null;
-}
-
-function findFirstUnlabeledFormControl(html: string): string | null {
-  const controls = html.match(/<(input|textarea|select)\b[^>]*>/gi) ?? [];
-  const unlabeled = controls.find((control) => {
-    const type = getAttribute(control, "type")?.toLowerCase();
-    if (type && ["hidden", "submit", "button", "reset", "image"].includes(type)) return false;
-    if (getAttribute(control, "aria-label") || getAttribute(control, "aria-labelledby")) return false;
-
-    const id = getAttribute(control, "id");
-    if (id && new RegExp(`<label\\b[^>]*\\bfor=["']${escapeRegExp(id)}["'][^>]*>`, "i").test(html)) {
-      return false;
-    }
-
-    return true;
-  });
-
-  return unlabeled ? normalizeTag(unlabeled) : null;
-}
-
-function findFirstMixedContentScript(html: string): string | null {
-  const scripts = html.match(/<script\b[^>]*\bsrc=["']http:\/\/[^"']+["'][^>]*><\/script>/gi) ?? [];
-  return scripts[0] ? normalizeTag(scripts[0]) : null;
-}
-
-function getAttribute(tag: string, attribute: string): string | null {
-  const match = tag.match(new RegExp(`\\b${attribute}\\s*=\\s*["']([^"']+)["']`, "i"));
-  return match?.[1] ?? null;
-}
-
-function normalizeTag(tag: string): string {
-  return tag.replace(/\s+/g, " ").trim();
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function getFrameworkLabel(coverage: CoverageProfile, industry = "other"): string {
-  if (industry === "healthcare") return coverage.appliesGdpr ? "HIPAA + GDPR readiness" : "HIPAA readiness";
-  if (industry === "fintech") return coverage.appliesGdpr ? "PCI DSS + GDPR readiness" : "PCI DSS readiness";
-  if (coverage.appliesGdpr) return "GDPR/ePrivacy readiness";
-  if (coverage.appliesCcpa) return "CCPA readiness";
-  return "security and accessibility readiness";
 }

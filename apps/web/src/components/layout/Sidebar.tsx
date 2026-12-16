@@ -1,7 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { Shield, LayoutDashboard, Globe, Activity, FileText, FileSignature, Bell, Users, Settings, Menu, Key, ClipboardList, GitBranch } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { useListAlerts } from "@business-shield/api-client-react";
 
@@ -101,7 +101,7 @@ export function Sidebar({ className }: { className?: string }) {
             <GitBranch className="h-3.5 w-3.5 text-green-400 flex-shrink-0" />
             <p className="text-xs font-medium text-sidebar-foreground">Open Source · MIT</p>
           </div>
-          <p className="text-[10px] text-sidebar-foreground/60 mt-1">Self-hosted, all features included</p>
+          <p className="text-[10px] text-sidebar-foreground/60 mt-1">Self-hosted website checks</p>
         </div>
       </div>
     </div>
@@ -118,6 +118,7 @@ export function MobileSidebar() {
         </Button>
       </SheetTrigger>
       <SheetContent side="left" className="p-0 w-64 border-r-0 bg-sidebar">
+        <SheetTitle className="sr-only">Navigation</SheetTitle>
         <Sidebar />
       </SheetContent>
     </Sheet>

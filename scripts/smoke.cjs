@@ -1,0 +1,54 @@
+const assert = require("node:assert/strict");
+const { readFile } = require("node:fs/promises");
+const { chromium } = require("playwright");
+
+async function run() {
+  const base = process.argv[2] ?? "http://127.0.0.1:18410";
+  const browser = await chromium.launch();
+  try {
+    for (const width of [390, 1440]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      page.setDefaultTimeout(8000);
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      page.on("request", req => {
+        if (req.url().startsWith("http") &&
+            (!req.url().startsWith(base + "/") || req.url().startsWith(base + "/api/"))) errors.push(req.url());
+      });
+      const fits = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.goto(base);
+      await page.getByRole("link", { name: "Explore the demo" }).first().waitFor();
+      await fits();
+      await page.getByRole("link", { name: "Explore the demo" }).first().click();
+      const status = page.getByRole("status").filter({ hasText: "remaining" });
+      assert.equal(await status.textContent(), "4 remaining · 0 cleared");
+      const checks = await page.getByRole("checkbox").all();
+      assert.equal(checks.length, 4);
+      for (const [i, check] of checks.entries()) {
+        await check.check();
+        assert.equal(await status.textContent(), (3 - i) + " remaining · " + (i + 1) + " cleared");
+      }
+      await page.locator("summary").click();
+      await fits();
+      const pending = page.waitForEvent("download");
+      await page.getByRole("link", { name: "Download comparison" }).click();
+      const file = await pending;
+      const exported = JSON.parse(await readFile(await file.path(), "utf8"));
+      assert.equal(exported.sample, true);
+      assert.equal(exported.before.findings.length, 4);
+      assert.equal(exported.after.findings.length, 0);
+      assert.equal(exported.checksNoLongerFlagged.length, 4);
+      await page.getByRole("button", { name: "Reset" }).click();
+      assert.equal(await status.textContent(), "4 remaining · 0 cleared");
+      if (process.env.SCREENSHOTS) await page.screenshot({ path: process.env.SCREENSHOTS + "/demo-" + width + ".png", fullPage: true });
+      await page.goto(base + "/dashboard");
+      await page.getByText("Workspace sign-in needs configuration").waitFor();
+      assert.deepEqual(errors, []);
+      await page.close();
+      console.log("Passed public demo at width " + width);
+    }
+  } finally {
+    await browser.close();
+  }
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });

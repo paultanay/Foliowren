@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeWebsiteDocument, calculateScanScores, toInsertScanFindings } from "./websiteScanner";
+import { analyzeWebsiteDocument, calculateScanScores, resolveScanTypes, toInsertScanFindings } from "./websiteScanner";
 
 const BASE_HTML = `
 <!doctype html>
@@ -30,7 +30,7 @@ describe("analyzeWebsiteDocument", () => {
       expect.arrayContaining([
         expect.objectContaining({
           category: "security",
-          severity: "critical",
+          severity: "medium",
           title: "Missing Content Security Policy header",
         }),
         expect.objectContaining({
@@ -184,5 +184,87 @@ describe("analyzeWebsiteDocument", () => {
       codeSnippet: analysis.findings[0].codeSnippet ?? null,
       isFixed: false,
     });
+  });
+});
+
+describe("static page evidence", () => {
+  function scan(html: string) {
+    return analyzeWebsiteDocument({ url: "https://example.com", status: 200, headers: {}, html, country: "DE" });
+  }
+
+  it("ignores comments, scripts, and data attributes that resemble real controls or labels", () => {
+    const { findings } = scan(`
+      <!-- <a href="/privacy">Privacy</a><img src="/comment"> -->
+      <script>const message = "consent";</script>
+      <img src="/real" data-alt="fake">
+      <input data-aria-label="fake">
+    `);
+    expect(findings.map((finding) => finding.title)).toEqual(expect.arrayContaining([
+      "Privacy policy link not detected",
+      "Cookie controls not detected",
+      "Images missing alt attributes",
+      "Form controls missing accessible labels",
+    ]));
+    expect(JSON.stringify(findings)).not.toContain("/comment");
+  });
+
+  it("recognizes wrapping labels, labels after controls, and valid unquoted HTML attributes", () => {
+    const { findings } = scan(`
+      <meta name=description content=Hello>
+      <label>Search <input></label>
+      <input id=email><label for=email>Email</label>
+      <a href=/policy><span>Privacy policy</span></a>
+      <button>Manage cookies</button>
+    `);
+    expect(findings.filter(({ category }) => category !== "security")).toEqual([]);
+  });
+
+  it("stores only bounded evidence without form values or signed asset URLs", () => {
+    const { findings } = scan(`
+      <img src="/hero?token=secret">
+      <input name="email" value="secret" placeholder="${"X".repeat(3000)}">
+      <script src="http://example.com/app.js?token=secret"></script>
+    `);
+    expect(JSON.stringify(findings)).not.toContain("secret");
+    expect(findings.find((row) => row.element?.includes("input"))?.element).toBe('<input name="email">');
+  });
+});
+
+describe("scan scope and scoring", () => {
+  const page = { url: "https://example.com/?secret=123", status: 200, headers: {}, html: BASE_HTML, country: "DE" };
+
+  it("expands the web full-scan alias to implemented and applicable checks", () => {
+    expect(resolveScanTypes(["full"], page)).toEqual(["accessibility", "security", "privacy", "seo"]);
+    expect(resolveScanTypes(undefined, { country: "IN" })).toEqual(["accessibility", "security", "seo"]);
+    expect(resolveScanTypes(["privacy"], { country: "IN" })).toBeNull();
+  });
+
+  it("rejects unsupported or empty selections", () => {
+    for (const types of [[], ["ssl"], ["performance"], ["security", "unknown"], ["full", "seo"]]) {
+      expect(resolveScanTypes(types, page)).toBeNull();
+    }
+  });
+
+  it("scores only requested checks and names the actual scope", () => {
+    const { findings, scores, summary } = analyzeWebsiteDocument({ ...page, scanTypes: ["seo"], industry: "healthcare" });
+    expect(findings.map((row) => row.category)).toEqual(["seo"]);
+    expect(scores).toMatchObject({ mediumCount: 1, highCount: 0, riskScore: 7 });
+    expect(summary).toMatch(/SEO/i);
+    expect(summary).not.toMatch(/HIPAA|secret/);
+  });
+
+  it("reports plain HTTP on the final page without inferring missing HSTS", () => {
+    const { findings } = analyzeWebsiteDocument({ ...page, finalUrl: "http://example.com" });
+    expect(findings.some(({ title }) => title.includes("unencrypted HTTP"))).toBe(true);
+    expect(findings.some(({ title }) => title.includes("Strict Transport"))).toBe(false);
+  });
+
+  it("always produces a finite score for unfamiliar industries", () => {
+    expect(analyzeWebsiteDocument({ ...page, industry: "constructor" }).scores.riskScore).toBeGreaterThan(0);
+  });
+
+  it("refuses to score missing or unsuccessful pages", () => {
+    expect(() => analyzeWebsiteDocument({ ...page, status: 403 })).toThrow();
+    expect(() => analyzeWebsiteDocument({ ...page, html: "" })).toThrow();
   });
 });

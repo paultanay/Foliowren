@@ -1,5 +1,5 @@
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 
 export type ScanTargetAddress = {
   address: string;
@@ -13,6 +13,7 @@ export type ScanTargetValidation =
       ok: true;
       url: string;
       hostname: string;
+      address: ScanTargetAddress;
     }
   | {
       ok: false;
@@ -27,31 +28,27 @@ export async function validateScanTargetUrl(
   if (!parsed) return invalidUrl();
 
   const hostname = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (isBlockedHostname(hostname) || isPrivateIpAddress(hostname)) {
-    return privateAddress();
-  }
+  const family = isIP(hostname);
+  if (!family && isBlockedHostname(hostname)) return privateAddress();
 
   try {
-    const addresses = await lookupAddress(hostname);
-    if (addresses.length === 0 || addresses.some((entry) => isPrivateIpAddress(entry.address))) {
-      return privateAddress();
-    }
+    const addresses = family ? [{ address: hostname, family }] : await lookupAddress(hostname);
+    if (
+      !addresses.length ||
+      addresses.some((entry) => entry.family !== isIP(entry.address) || isPrivateIpAddress(entry.address))
+    ) return privateAddress();
+
+    return { ok: true, url: parsed.href, hostname, address: addresses[0] };
   } catch {
     return { ok: false, error: "Scan target hostname could not be resolved." };
   }
-
-  return {
-    ok: true,
-    url: parsed.toString(),
-    hostname,
-  };
 }
 
 export function isBlockedHostname(hostname: string): boolean {
-  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const normalized = hostname.toLowerCase().replace(/\.$/, "");
 
   return (
-    normalized === "localhost" ||
+    !normalized.includes(".") ||
     normalized.endsWith(".localhost") ||
     normalized.endsWith(".local") ||
     normalized.endsWith(".internal") ||
@@ -59,24 +56,38 @@ export function isBlockedHostname(hostname: string): boolean {
   );
 }
 
-export function isPrivateIpAddress(address: string): boolean {
-  const normalized = address.toLowerCase().replace(/^\[|\]$/g, "");
-  const version = isIP(normalized);
+// Limit IPv6 to global unicast. This also excludes mapped IPv4, link-local
+// and translation addresses, regardless of how the URL parser formats them.
+const globalV6 = new BlockList();
+globalV6.addSubnet("2000::", 3, "ipv6");
+const reserved = new BlockList();
+for (const cidr of [
+  "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+  "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16",
+  "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3",
+  "2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20",
+]) {
+  const [address, prefix] = cidr.split("/");
+  reserved.addSubnet(address, Number(prefix), isIP(address) === 6 ? "ipv6" : "ipv4");
+}
 
-  if (version === 4) return isPrivateIpv4(normalized);
-  if (version === 6) return isPrivateIpv6(normalized);
-  return false;
+export function isPrivateIpAddress(address: string): boolean {
+  if (isIP(address) === 4) return reserved.check(address, "ipv4");
+  return isIP(address) !== 6 || address.includes("%") ||
+    !globalV6.check(address, "ipv6") || reserved.check(address, "ipv6");
 }
 
 function parseHttpUrl(value: string | null | undefined): URL | null {
   const rawValue = value?.trim();
-  if (!rawValue) return null;
+  if (!rawValue || rawValue.length > 2048) return null;
 
   const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawValue) ? rawValue : `https://${rawValue}`;
 
   try {
     const parsed = new URL(candidate);
     if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) return null;
+    if (parsed.username || parsed.password || parsed.port || parsed.href.length > 2048) return null;
+    parsed.hash = "";
     return parsed;
   } catch {
     return null;
@@ -93,39 +104,4 @@ function invalidUrl(): ScanTargetValidation {
 
 function privateAddress(): ScanTargetValidation {
   return { ok: false, error: "Scan target must resolve to a public internet address." };
-}
-
-function isPrivateIpv4(address: string): boolean {
-  const parts = address.split(".").map((part) => Number(part));
-  if (parts.length !== 4 || parts.some((part) => Number.isNaN(part))) return true;
-
-  const [first, second] = parts;
-
-  return (
-    first === 0 ||
-    first === 10 ||
-    first === 127 ||
-    (first === 100 && second >= 64 && second <= 127) ||
-    (first === 169 && second === 254) ||
-    (first === 172 && second >= 16 && second <= 31) ||
-    (first === 192 && second === 168) ||
-    (first === 198 && (second === 18 || second === 19)) ||
-    first >= 224
-  );
-}
-
-function isPrivateIpv6(address: string): boolean {
-  return (
-    address === "::" ||
-    address === "::1" ||
-    address.startsWith("fc") ||
-    address.startsWith("fd") ||
-    address.startsWith("fe8") ||
-    address.startsWith("fe9") ||
-    address.startsWith("fea") ||
-    address.startsWith("feb") ||
-    address.startsWith("::ffff:127.") ||
-    address.startsWith("::ffff:10.") ||
-    address.startsWith("::ffff:192.168.")
-  );
 }
