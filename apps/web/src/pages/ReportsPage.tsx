@@ -45,7 +45,7 @@ function ScanPickerSelect({
       <SelectContent>
         {completed.map((s) => (
           <SelectItem key={s.id} value={String(s.id)}>
-            Scan #{s.id} - {new Date(s.completedAt ?? s.createdAt).toLocaleDateString()} (Score: {s.complianceScore ?? "--"})
+            Scan #{s.id} - {new Date(s.completedAt ?? s.createdAt).toLocaleDateString()} (Check score {s.complianceScore ?? "--"})
           </SelectItem>
         ))}
       </SelectContent>
@@ -58,7 +58,7 @@ function Scores({ report }: { report: Report }) {
   return (
     <div className="flex gap-2 flex-wrap mb-4">
       {report.riskScore != null && <Badge variant="outline">Risk: {report.riskScore}/100</Badge>}
-      {report.complianceScore != null && <Badge variant="outline">Compliance: {report.complianceScore}/100</Badge>}
+      {report.complianceScore != null && <Badge variant="outline">Check score {report.complianceScore}/100</Badge>}
     </div>
   );
 }
@@ -66,7 +66,7 @@ function Scores({ report }: { report: Report }) {
 function handleDownload(report: Report, format: "html" | "txt" = "html") {
   const scores = [
     report.riskScore != null && `Risk ${report.riskScore}/100`,
-    report.complianceScore != null && `Compliance ${report.complianceScore}/100`,
+    report.complianceScore != null && `Check score ${report.complianceScore}/100`,
   ].filter(Boolean).join(" · ");
   downloadDocument({
     filename: `scan-${report.scanId}-report-${report.id}`,
@@ -133,7 +133,7 @@ export function ReportsPage() {
       <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
         <PageHeader
           title="Executive Reports"
-          description="Evidence-backed compliance summaries for stakeholders, boards, and auditors."
+          description="Share the findings, scores and next steps from a single page scan."
           actions={
             <Button onClick={() => setOpen(true)} className="gap-2">
               <Plus className="h-4 w-4" />
@@ -176,7 +176,7 @@ export function ReportsPage() {
                 Select a completed scan to review its scores, open findings and marked fixes.
               </DialogDescription>
             </DialogHeader>
-            <form onSubmit={handleGenerate} className="space-y-4 py-2">
+            <form onSubmit={handleGenerate} className="min-w-0 space-y-4 py-2">
               <div className="space-y-2">
                 <Label htmlFor="report-website">Website</Label>
                 {sitesError ? (
@@ -188,7 +188,7 @@ export function ReportsPage() {
                     <SelectTrigger id="report-website">
                       <SelectValue placeholder="Choose a website..." />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className="max-w-[calc(100vw-1rem)] [overflow-wrap:anywhere]">
                       {websites.map((w) => (
                           <SelectItem key={w.id} value={String(w.id)}>
                             {w.name} - {w.url}
@@ -350,7 +350,7 @@ export function ReportsPage() {
               </div>
               <h3 className="text-lg font-semibold mb-2">No reports yet</h3>
               <p className="text-muted-foreground text-sm mb-6 max-w-sm mx-auto">
-                Generate executive compliance reports from your scans for board presentations and audits.
+                Choose a completed scan to create a report for your team or client.
               </p>
               <Button onClick={() => setOpen(true)} className="gap-2">
                 <Plus className="h-4 w-4" />

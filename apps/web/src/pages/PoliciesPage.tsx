@@ -153,7 +153,7 @@ export function PoliciesPage() {
                 Complete the bracketed fields and verify each statement before publishing.
               </DialogDescription>
             </DialogHeader>
-            <form onSubmit={handleGenerate} className="space-y-5 py-2">
+            <form onSubmit={handleGenerate} className="min-w-0 space-y-5 py-2">
               <div className="space-y-2">
                 <Label>Policy Type</Label>
                 <div className="grid grid-cols-2 gap-2">
@@ -188,7 +188,7 @@ export function PoliciesPage() {
                     <SelectTrigger id="policy-website">
                       <SelectValue placeholder="Select a website..." />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className="max-w-[calc(100vw-1rem)] [overflow-wrap:anywhere]">
                       {websites.map((w) => (
                         <SelectItem key={w.id} value={String(w.id)}>
                             {w.name} - {w.url}
