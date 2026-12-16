@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { useListWebsites, getListWebsitesQueryKey, getGetWebsiteQueryKey, useUpsertMonitoringConfig, getGetMonitoringConfigQueryKey } from "@business-shield/api-client-react";
@@ -37,7 +38,7 @@ export function MonitoringPage() {
     });
   };
 
-  const handleFrequency = (id: number, frequency: "hourly" | "daily" | "weekly") => {
+  const handleFrequency = (id: number, frequency: "hourly" | "daily" | "weekly" | "monthly") => {
     updateConfig.mutate({
       id,
       data: { frequency }
@@ -69,11 +70,11 @@ export function MonitoringPage() {
             websites.map((site) => (
               <Card key={site.id}>
                 <CardContent className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-                  <div className="flex items-start gap-4">
+                  <div className="flex min-w-0 items-start gap-4">
                     <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0 mt-1">
                       <Globe className="h-5 w-5 text-primary" />
                     </div>
-                    <div>
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
                       <h3 className="font-semibold text-lg">{site.name}</h3>
                       <p className="text-sm text-muted-foreground">{site.url}</p>
 
@@ -98,13 +99,15 @@ export function MonitoringPage() {
 
                   <div className="flex flex-col sm:flex-row items-center gap-4 border-t md:border-t-0 pt-4 md:pt-0">
                     <div className="space-y-1.5 w-full sm:w-auto">
-                      <Label className="text-xs text-muted-foreground">Scan Frequency</Label>
+                      <Label htmlFor={`frequency-${site.id}`} className="text-xs text-muted-foreground">Scan Frequency</Label>
                       <Select
                         value={site.scanFrequency || "weekly"}
                         disabled={!site.monitoringEnabled || updateConfig.isPending}
-                        onValueChange={(val: any) => handleFrequency(site.id, val)}
+                        onValueChange={val => {
+                          if (val === "hourly" || val === "daily" || val === "weekly" || val === "monthly") handleFrequency(site.id, val);
+                        }}
                       >
-                        <SelectTrigger className="w-full sm:w-[140px]">
+                        <SelectTrigger id={`frequency-${site.id}`} className="w-full sm:w-[140px]">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -115,9 +118,9 @@ export function MonitoringPage() {
                         </SelectContent>
                       </Select>
                     </div>
-                    <a href="/alerts" className="w-full sm:w-auto mt-5">
-                      <Button variant="outline" className="w-full">View alerts</Button>
-                    </a>
+                    <Button variant="outline" asChild className="mt-5 w-full sm:w-auto">
+                      <Link href="/alerts">View alerts</Link>
+                    </Button>
                   </div>
                 </CardContent>
               </Card>

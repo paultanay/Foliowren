@@ -26,6 +26,7 @@ async function run() {
     const site = { id: 8, name: "Shop", url: "https://shop.example.com", status: "active", riskScore: 0, complianceScore: 100 };
     const scan = { id: 4, websiteId: 8, createdAt, scannerVersion:"1", scopeHash:"same", documentHash:"new", status: "completed", scanTypes: ["security","seo"], findingsCount: 1 };
     const finding = { id: 18, scanId: 4, category: "seo", severity: "low", title: "Description missing", description: "Review the meta description." };
+    const monitored = {...site, url: site.url + "/" + "x".repeat(128), monitoringEnabled: false, scanFrequency: "weekly"};
     let polls = 0;
     let scope = "same";
     let fixed = false;
@@ -39,7 +40,14 @@ async function run() {
       if (path === "/scans/4/findings" && failFindings) return route.fulfill({ status: 503, json: {} });
       if (path === "/scans/4") polls++;
       if (path === "/findings/18/fix" && route.request().method() === "PATCH") fixed = true;
+      if (path === "/websites/8/monitoring" && route.request().method() === "PUT") {
+        const changes = route.request().postDataJSON();
+        monitored.monitoringEnabled = changes.enabled ?? monitored.monitoringEnabled;
+        monitored.scanFrequency = changes.frequency ?? monitored.scanFrequency;
+        return route.fulfill({json:{enabled:monitored.monitoringEnabled,frequency:monitored.scanFrequency}});
+      }
       const responses = {
+        "/websites":[monitored],
         "/onboarding/status": {completed:true},
         "/alerts": [{id:1, type:"scan_complete", severity:"info", title:"Scan ready", message:"Done", isRead:read, createdAt}],
         "/alerts/1/read": {id:1, isRead:true},
@@ -94,6 +102,18 @@ async function run() {
     await open("/websites/8/scans/4");
     await page.getByText("Could not load all findings.").waitFor();
     assert.equal(await page.getByText("No findings from these checks").count(),0);
+    await open("/monitoring");
+    const toggle = page.getByRole("switch");
+    await toggle.click();
+    await visible("Awaiting worker");
+    assert(await page.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth), "Long site URLs must fit on mobile");
+    await page.getByRole("combobox", {name:"Scan Frequency"}).click();
+    await page.getByRole("option", {name:"Monthly"}).click();
+    await visible("Monthly");
+    assert.equal(monitored.scanFrequency, "monthly");
+    await toggle.click();
+    await visible("Manual scans only");
+    assert.equal(monitored.monitoringEnabled, false);
     await open("/alerts");
     await page.getByRole("button", {name: "Mark read"}).click();
     await page.getByRole("button", {name: "Mark read"}).waitFor({state:"detached"});
