@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { lazy, useEffect, useRef, useState, useCallback } from "react";
 import { ClerkProvider, SignIn, SignUp, Show, useClerk } from "@clerk/react";
 import { publishableKeyFromHost } from "@clerk/react/internal";
 import { dark } from "@clerk/themes";
@@ -10,21 +10,22 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useGetOnboardingStatus, getGetOnboardingStatusQueryKey } from "@business-shield/api-client-react";
 
 import { CommandPalette } from "./components/CommandPalette";
-import { OnboardingPage } from "./pages/OnboardingPage";
 import { LandingPage } from "./pages/LandingPage";
-import { DashboardPage } from "./pages/DashboardPage";
-import { WebsitesPage } from "./pages/WebsitesPage";
-import { WebsiteDetailPage } from "./pages/WebsiteDetailPage";
-import { ScanDetailPage } from "./pages/ScanDetailPage";
-import { MonitoringPage } from "./pages/MonitoringPage";
-import { ReportsPage } from "./pages/ReportsPage";
-import { PoliciesPage } from "./pages/PoliciesPage";
-import { AlertsPage } from "./pages/AlertsPage";
-import { TeamPage } from "./pages/TeamPage";
-import { SettingsPage } from "./pages/SettingsPage";
-import { DeveloperPage } from "./pages/DeveloperPage";
-import { AuditLogsPage } from "./pages/AuditLogsPage";
-import { BillingPage } from "./pages/BillingPage";
+
+const OnboardingPage = lazy(() => import("./pages/OnboardingPage").then(m => ({ default: m.OnboardingPage })));
+const DashboardPage = lazy(() => import("./pages/DashboardPage").then(m => ({ default: m.DashboardPage })));
+const WebsitesPage = lazy(() => import("./pages/WebsitesPage").then(m => ({ default: m.WebsitesPage })));
+const WebsiteDetailPage = lazy(() => import("./pages/WebsiteDetailPage").then(m => ({ default: m.WebsiteDetailPage })));
+const ScanDetailPage = lazy(() => import("./pages/ScanDetailPage").then(m => ({ default: m.ScanDetailPage })));
+const MonitoringPage = lazy(() => import("./pages/MonitoringPage").then(m => ({ default: m.MonitoringPage })));
+const ReportsPage = lazy(() => import("./pages/ReportsPage").then(m => ({ default: m.ReportsPage })));
+const PoliciesPage = lazy(() => import("./pages/PoliciesPage").then(m => ({ default: m.PoliciesPage })));
+const AlertsPage = lazy(() => import("./pages/AlertsPage").then(m => ({ default: m.AlertsPage })));
+const TeamPage = lazy(() => import("./pages/TeamPage").then(m => ({ default: m.TeamPage })));
+const SettingsPage = lazy(() => import("./pages/SettingsPage").then(m => ({ default: m.SettingsPage })));
+const DeveloperPage = lazy(() => import("./pages/DeveloperPage").then(m => ({ default: m.DeveloperPage })));
+const AuditLogsPage = lazy(() => import("./pages/AuditLogsPage").then(m => ({ default: m.AuditLogsPage })));
+const BillingPage = lazy(() => import("./pages/BillingPage").then(m => ({ default: m.BillingPage })));
 
 const clerkPubKey = publishableKeyFromHost(
   window.location.hostname,
