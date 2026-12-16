@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { getAuthContext } from "../lib/auth";
-import { db, websitesTable, scansTable, alertsTable } from "@business-shield/db";
+import { websiteUrl } from "../lib/siteInput";
+import { db, websitesTable, scansTable, alertsTable, monitoringConfigTable } from "@business-shield/db";
 import { eq, and, desc } from "drizzle-orm";
 import {
   CreateWebsiteBody,
@@ -29,20 +30,23 @@ router.post("/", async (req, res) => {
   const parsed = CreateWebsiteBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid body" });
 
-  const { url, name, monitoringEnabled, scanFrequency } = parsed.data;
+  const { name, monitoringEnabled = false, scanFrequency = "weekly" } = parsed.data;
+  const url = websiteUrl(parsed.data.url);
+  if (!url || !name.trim() || name.length > 160) {
+    return res.status(400).json({ error: "A name and public HTTP(S) URL are required" });
+  }
 
-  const [website] = await db
-    .insert(websitesTable)
-    .values({ userId, url, name, monitoringEnabled: monitoringEnabled ?? false, scanFrequency: scanFrequency ?? null })
-    .returning();
-
-  await db.insert(alertsTable).values({
-    userId,
-    websiteId: website.id,
-    type: "info",
-    severity: "info",
-    title: "Website Added",
-    message: `${name} (${url}) has been added to monitoring.`,
+  const website = await db.transaction(async tx => {
+    const [created] = await tx.insert(websitesTable)
+      .values({ userId, url, name: name.trim(), monitoringEnabled, scanFrequency }).returning();
+    await tx.insert(monitoringConfigTable).values({
+      websiteId: created.id, enabled: monitoringEnabled, frequency: scanFrequency, emailAlerts: false,
+    });
+    await tx.insert(alertsTable).values({
+      userId, websiteId: created.id, type: "info", severity: "info", title: "Website Added",
+      message: created.name + " has been added to your portfolio.",
+    });
+    return created;
   });
 
   return res.status(201).json(website);
@@ -70,13 +74,33 @@ router.patch("/:id", async (req, res) => {
   const parsed = UpdateWebsiteBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid body" });
 
-  const [updated] = await db
-    .update(websitesTable)
-    .set(parsed.data)
-    .where(and(eq(websitesTable.id, id), eq(websitesTable.userId, userId)))
-    .returning();
-
+  const data = parsed.data;
+  if (!Object.keys(data).length ||
+      (data.name !== undefined && (!data.name.trim() || data.name.length > 160)) ||
+      (data.url !== undefined && !websiteUrl(data.url))) {
+    return res.status(400).json({ error: "Invalid website update" });
+  }
+  if (data.url) data.url = websiteUrl(data.url);
+  const updated = await db.transaction(async tx => {
+    const [existing] = await tx.select().from(websitesTable)
+      .where(and(eq(websitesTable.id, id), eq(websitesTable.userId, userId))).for("update");
+    if (!existing) return;
+    if (data.url && data.url !== existing.url) {
+      const [history] = await tx.select({ id: scansTable.id }).from(scansTable).where(eq(scansTable.websiteId, id)).limit(1);
+      if (history) return "history";
+    }
+    const [saved] = await tx.update(websitesTable)
+      .set({ ...data, ...(data.scanFrequency || data.monitoringEnabled !== undefined ? { nextScanAt: null } : {}) })
+      .where(eq(websitesTable.id, id)).returning();
+    if (data.scanFrequency || data.monitoringEnabled !== undefined) {
+      const patch = { enabled: saved.monitoringEnabled, frequency: saved.scanFrequency ?? "weekly" };
+      await tx.insert(monitoringConfigTable).values({ websiteId: id, ...patch, emailAlerts: false })
+        .onConflictDoUpdate({ target: monitoringConfigTable.websiteId, set: patch });
+    }
+    return saved;
+  });
   if (!updated) return res.status(404).json({ error: "Not found" });
+  if (updated === "history") return res.status(409).json({ error: "Add a new website to preserve scan history for the original URL" });
   return res.json(updated);
 });
 

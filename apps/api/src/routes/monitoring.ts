@@ -18,63 +18,47 @@ router.get("/websites/:websiteId/monitoring", async (req, res) => {
 
   if (!website) return res.status(404).json({ error: "Website not found" });
 
-  const [config] = await db
-    .select()
-    .from(monitoringConfigTable)
+  const [config] = await db.select().from(monitoringConfigTable)
     .where(eq(monitoringConfigTable.websiteId, websiteId));
+  if (config) return res.json(config);
 
-  if (!config) {
-    const [created] = await db
-      .insert(monitoringConfigTable)
-      .values({ websiteId, enabled: false, frequency: "daily", alertChannels: [], emailAlerts: true, sslExpiryWarningDays: 30 })
-      .returning();
-    return res.json(created);
-  }
-
-  return res.json(config);
+  // Legacy websites may not have a preferences row yet.
+  const [created] = await db.insert(monitoringConfigTable).values({
+    websiteId, enabled: website.monitoringEnabled,
+    frequency: website.scanFrequency ?? "weekly", emailAlerts: false,
+  }).onConflictDoNothing().returning();
+  if (created) return res.json(created);
+  const [current] = await db.select().from(monitoringConfigTable)
+    .where(eq(monitoringConfigTable.websiteId, websiteId));
+  return res.json(current);
 });
 
 router.put("/websites/:websiteId/monitoring", async (req, res) => {
   const { userId } = getAuthContext(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
-
-  const websiteId = parseInt(req.params.websiteId);
-  const [website] = await db
-    .select()
-    .from(websitesTable)
-    .where(and(eq(websitesTable.id, websiteId), eq(websitesTable.userId, userId)));
-
-  if (!website) return res.status(404).json({ error: "Website not found" });
-
+  const websiteId = Number(req.params.websiteId);
   const parsed = UpsertMonitoringConfigBody.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: "Invalid body" });
-
-  const existing = await db
-    .select()
-    .from(monitoringConfigTable)
-    .where(eq(monitoringConfigTable.websiteId, websiteId));
-
-  let config;
-  if (existing.length > 0) {
-    const [updated] = await db
-      .update(monitoringConfigTable)
-      .set(parsed.data)
-      .where(eq(monitoringConfigTable.websiteId, websiteId))
-      .returning();
-    config = updated;
-  } else {
-    const [created] = await db
-      .insert(monitoringConfigTable)
-      .values({ websiteId, enabled: false, frequency: "daily", alertChannels: [], emailAlerts: true, sslExpiryWarningDays: 30, ...parsed.data })
-      .returning();
-    config = created;
+  if (!parsed.success || !Object.keys(parsed.data).length) return res.status(400).json({ error: "Invalid preferences" });
+  const { emailAlerts, discordWebhookUrl, slackWebhookUrl, sslExpiryWarningDays } = parsed.data;
+  if (emailAlerts || discordWebhookUrl || slackWebhookUrl || sslExpiryWarningDays !== undefined) {
+    return res.status(400).json({ error: "Only in-app scan alerts are supported" });
   }
-
-  await db
-    .update(websitesTable)
-    .set({ monitoringEnabled: config.enabled })
-    .where(eq(websitesTable.id, websiteId));
-
+  const config = await db.transaction(async tx => {
+    const [site] = await tx.select().from(websitesTable)
+      .where(and(eq(websitesTable.id, websiteId), eq(websitesTable.userId, userId))).for("update");
+    if (!site) return;
+    const enabled = parsed.data.enabled ?? site.monitoringEnabled;
+    const frequency = parsed.data.frequency ?? site.scanFrequency ?? "weekly";
+    const patch = { enabled, frequency, emailAlerts: false, discordWebhookUrl: null, slackWebhookUrl: null };
+    const [saved] = await tx.insert(monitoringConfigTable).values({ websiteId, ...patch })
+      .onConflictDoUpdate({ target: monitoringConfigTable.websiteId, set: patch }).returning();
+    const changed = enabled !== site.monitoringEnabled || frequency !== site.scanFrequency;
+    await tx.update(websitesTable).set({
+      monitoringEnabled: enabled, scanFrequency: frequency, ...(changed && { nextScanAt: null }),
+    }).where(eq(websitesTable.id, websiteId));
+    return saved;
+  });
+  if (!config) return res.status(404).json({ error: "Website not found" });
   return res.json(config);
 });
 
