@@ -54,3 +54,5 @@ jobs:
           node packages/db/scripts/check-api.mjs
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm run test:browser
+      - run: pnpm run demo:offline
+      - run: node scripts/smoke.cjs --offline

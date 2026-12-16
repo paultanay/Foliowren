@@ -3,12 +3,16 @@ const { readFile } = require("node:fs/promises");
 const { chromium } = require("playwright");
 
 async function run() {
-  const base = process.argv[2] ?? "http://127.0.0.1:18410";
+  const offline = process.argv[2] === "--offline";
+  const base = offline
+    ? require("node:url").pathToFileURL(require("node:path").resolve(__dirname, "../apps/web/dist/BusinessShield-demo.html")).href
+    : process.argv[2] ?? "http://127.0.0.1:18410";
   const browser = await chromium.launch();
   try {
     for (const width of [390, 1440]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
-      page.setDefaultTimeout(8000);
+      if (offline) await page.context().setOffline(true);
+      page.setDefaultTimeout(12000);
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       page.on("request", req => {
@@ -41,11 +45,17 @@ async function run() {
       await page.getByRole("button", { name: "Reset" }).click();
       assert.equal(await status.textContent(), "4 remaining · 0 cleared");
       if (process.env.SCREENSHOTS) await page.screenshot({ path: process.env.SCREENSHOTS + "/demo-" + width + ".png", fullPage: true });
-      await page.goto(base + "/dashboard");
-      await page.getByText("Workspace sign-in needs configuration").waitFor();
+      if (offline) {
+        await page.getByRole("link", { name: "Home", exact: true }).click();
+        await page.getByRole("link", { name: "Explore the demo" }).first().waitFor();
+        assert.equal(page.url(), base);
+      } else {
+        await page.goto(base + "/dashboard");
+        await page.getByText("Workspace sign-in needs configuration").waitFor();
+      }
       assert.deepEqual(errors, []);
       await page.close();
-      console.log("Passed public demo at width " + width);
+      console.log("Passed " + (offline ? "offline" : "public") + " demo at width " + width);
     }
   } finally {
     await browser.close();
