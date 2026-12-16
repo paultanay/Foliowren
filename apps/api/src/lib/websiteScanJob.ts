@@ -14,6 +14,8 @@ export type WebsiteScanJob = {
   scanTypes: string[];
 };
 
+export const staleScanCutoff = sql`now() - interval '2 minutes'`;
+
 export async function expireStaleWebsiteScans(
   websiteId: number,
   connection: Pick<typeof db, "update"> = db,
@@ -25,7 +27,7 @@ export async function expireStaleWebsiteScans(
     .where(and(
       eq(scansTable.websiteId, websiteId),
       eq(scansTable.status, "running"),
-      lt(scansTable.createdAt, sql`now() - interval '2 minutes'`),
+      lt(scansTable.createdAt, staleScanCutoff),
     ))
     .returning();
 }
@@ -39,32 +41,40 @@ export async function startWebsiteScan(
   userId: string,
   requestedTypes?: string[],
 ): Promise<StartResult> {
-  const result = await db.transaction(async (tx) => {
-    const [site] = await tx.select({ url: websitesTable.url }).from(websitesTable)
-      .where(and(eq(websitesTable.id, websiteId), eq(websitesTable.userId, userId)))
-      .for("update");
-    if (!site) return { ok: false, status: 404, error: "Website not found" } as const;
-
-    const [org] = await tx.select().from(organizationsTable).where(eq(organizationsTable.userId, userId));
-    const scanTypes = resolveScanTypes(requestedTypes, org ?? {});
-    if (!scanTypes) return { ok: false, status: 400, error: "Unsupported or inapplicable scan type" } as const;
-
-    await expireStaleWebsiteScans(websiteId, tx);
-    const [active] = await tx.select({ id: scansTable.id }).from(scansTable)
-      .where(and(eq(scansTable.websiteId, websiteId), eq(scansTable.status, "running"))).limit(1);
-    if (active) return { ok: false, status: 409, error: "A scan is already running" } as const;
-
-    const [scan] = await tx.insert(scansTable).values({ websiteId, scanTypes, status: "running" }).returning();
-    const job = {
-      scanId: scan.id, userId, websiteId, scanTypes, url: site.url,
-      industry: org?.industry ?? "other",
-      country: org?.country ?? "OTHER",
-      primaryConcerns: org?.primaryConcerns ?? [],
-    };
-    return { ok: true, scan, job } as const;
-  });
+  const result = await db.transaction((tx) => prepareWebsiteScan(tx, websiteId, userId, requestedTypes));
   if (!result.ok) return result;
   return { ok: true, scan: result.scan, done: runWebsiteScan(result.job) };
+}
+
+// The caller must commit the reservation before starting network work.
+export async function prepareWebsiteScan(
+  tx: Pick<typeof db, "select" | "insert" | "update">,
+  websiteId: number,
+  userId: string,
+  requestedTypes?: string[],
+) {
+  const [site] = await tx.select({ url: websitesTable.url }).from(websitesTable)
+    .where(and(eq(websitesTable.id, websiteId), eq(websitesTable.userId, userId)))
+    .for("update");
+  if (!site) return { ok: false, status: 404, error: "Website not found" } as const;
+
+  const [org] = await tx.select().from(organizationsTable).where(eq(organizationsTable.userId, userId));
+  const scanTypes = resolveScanTypes(requestedTypes, org ?? {});
+  if (!scanTypes) return { ok: false, status: 400, error: "Unsupported or inapplicable scan type" } as const;
+
+  await expireStaleWebsiteScans(websiteId, tx);
+  const [active] = await tx.select({ id: scansTable.id }).from(scansTable)
+    .where(and(eq(scansTable.websiteId, websiteId), eq(scansTable.status, "running"))).limit(1);
+  if (active) return { ok: false, status: 409, error: "A scan is already running" } as const;
+
+  const [scan] = await tx.insert(scansTable).values({ websiteId, scanTypes, status: "running" }).returning();
+  const job = {
+    scanId: scan.id, userId, websiteId, scanTypes, url: site.url,
+    industry: org?.industry ?? "other",
+    country: org?.country ?? "OTHER",
+    primaryConcerns: org?.primaryConcerns ?? [],
+  };
+  return { ok: true, scan, job } as const;
 }
 
 export async function runWebsiteScan(job: WebsiteScanJob) {
