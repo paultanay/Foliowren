@@ -3,7 +3,8 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useListWebsites, useCreateWebsite, getListWebsitesQueryKey } from "@business-shield/api-client-react";
+import { useListWebsites, useCreateWebsite, getListWebsitesQueryKey, getGetOnboardingStatusQueryKey, type OnboardingStatus } from "@business-shield/api-client-react";
+import { validWebsiteInput } from "@/lib/websiteInput";
 import { Link } from "wouter";
 import { Plus, Globe, Loader2, Activity, CheckCircle2, AlertTriangle, Clock } from "lucide-react";
 import { StatusBadge } from "@/components/shared/SeverityBadge";
@@ -55,15 +56,26 @@ export function WebsitesPage() {
         setUrl("");
         setMonitor(false);
       },
-      onError: (err: any) => {
-        toast({ title: "Error", description: err.message || "Failed to add website.", variant: "destructive" });
-      },
     },
   });
 
+  function openWebsiteForm() {
+    const profile = websites?.length === 0
+      ? queryClient.getQueryData<OnboardingStatus>(getGetOnboardingStatusQueryKey())?.organization
+      : undefined;
+    setName(profile?.name ?? "");
+    setUrl(profile?.websiteUrl ?? "");
+    setMonitor(false);
+    createWebsite.reset();
+    setOpen(true);
+  }
+
+  const validUrl = validWebsiteInput(url.trim());
+  const canSubmit = name.trim().length > 0 && validUrl && !createWebsite.isPending;
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    createWebsite.mutate({ data: { name, url, monitoringEnabled: monitor, scanFrequency: "weekly" } });
+    if (!canSubmit) return;
+    createWebsite.mutate({ data: { name: name.trim(), url: url.trim(), monitoringEnabled: monitor, scanFrequency: "weekly" } });
   };
 
   return (
@@ -73,7 +85,7 @@ export function WebsitesPage() {
           title="Websites"
           description="Track compliance, security, and accessibility posture across your web portfolio."
           actions={
-            <Button onClick={() => setOpen(true)} className="gap-2">
+            <Button onClick={openWebsiteForm} disabled={isLoading || isError || createWebsite.isPending} className="gap-2">
               <Plus className="h-4 w-4" />
               Add Website
             </Button>
@@ -129,19 +141,25 @@ export function WebsitesPage() {
             <form onSubmit={handleSubmit} className="space-y-4 py-4">
               <div className="space-y-2">
                 <Label htmlFor="name">Website Name</Label>
-                <Input id="name" placeholder="Acme Corp" value={name} onChange={(e) => setName(e.target.value)} required />
+                <Input id="name" maxLength={160} placeholder="Acme Corp" value={name} onChange={(e) => setName(e.target.value)} required />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="url">URL</Label>
-                <Input id="url" type="url" placeholder="https://example.com" value={url} onChange={(e) => setUrl(e.target.value)} required />
+                <Input id="url" type="url" aria-invalid={!!url && !validUrl} placeholder="https://example.com" value={url} onChange={(e) => setUrl(e.target.value)} required />
+                {url && !validUrl && <p role="alert" className="text-sm text-red-400">
+                  Enter a public HTTP or HTTPS URL without credentials or a custom port.
+                </p>}
               </div>
               <div className="flex items-center space-x-2 pt-2">
                 <Switch id="monitor" checked={monitor} onCheckedChange={setMonitor} />
                 <Label htmlFor="monitor">Request weekly scans (requires a running worker)</Label>
               </div>
+              {createWebsite.isError && <p role="alert" className="text-sm text-red-400">
+                Could not add website. Check the page address and your connection, then try again.
+              </p>}
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-                <Button type="submit" disabled={createWebsite.isPending} className="gap-2">
+                <Button type="submit" disabled={!canSubmit} className="gap-2">
                   {createWebsite.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                   Add Website
                 </Button>
@@ -255,7 +273,7 @@ export function WebsitesPage() {
               <p className="text-muted-foreground text-sm mb-6 max-w-sm mx-auto">
                 Add your first website to track compliance, security, and accessibility posture.
               </p>
-              <Button onClick={() => setOpen(true)} className="gap-2">
+              <Button onClick={openWebsiteForm} disabled={isLoading || isError || createWebsite.isPending} className="gap-2">
                 <Plus className="h-4 w-4" />
                 Add Your First Website
               </Button>

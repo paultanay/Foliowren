@@ -132,8 +132,8 @@ function OnboardingGate({ component: Component }: { component: any }) {
   if (!status?.completed) {
     return (
       <OnboardingPage
-        onComplete={() => {
-          queryClient.invalidateQueries({ queryKey: getGetOnboardingStatusQueryKey() });
+        onComplete={(organization) => {
+          queryClient.setQueryData(getGetOnboardingStatusQueryKey(), { completed: true, organization });
         }}
       />
     );
