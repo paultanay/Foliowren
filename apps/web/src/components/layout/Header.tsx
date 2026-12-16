@@ -48,7 +48,7 @@ export function Header({ onSearchOpen }: HeaderProps) {
         <Button
           variant="ghost"
           size="icon"
-          className="sm:hidden h-8 w-8"
+          aria-label="Search pages" className="sm:hidden h-8 w-8"
           onClick={onSearchOpen ?? fireSearch}
         >
           <Search className="h-4 w-4" />
@@ -56,7 +56,7 @@ export function Header({ onSearchOpen }: HeaderProps) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+            <Button aria-label="Account menu" variant="ghost" className="relative h-8 w-8 rounded-full">
               <Avatar className="h-8 w-8">
                 <AvatarImage src={user?.imageUrl} alt={user?.fullName || ""} />
                 <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">

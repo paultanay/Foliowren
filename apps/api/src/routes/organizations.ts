@@ -3,7 +3,18 @@ import { getAuthContext } from "../lib/auth";
 import { db, organizationsTable } from "@business-shield/db";
 import { eq } from "drizzle-orm";
 
+import { CompleteOnboardingBody, UpdateMyOrganizationBody } from "@business-shield/api-zod";
+import { websiteUrl } from "../lib/siteInput";
+
 const router = Router();
+
+function validProfile(profile: { name?: string; country?: string; primaryConcerns?: string[]; websiteUrl?: string }) {
+  return Object.keys(profile).length > 0 &&
+    (profile.name === undefined || (profile.name.trim() && profile.name.length <= 160)) &&
+    (profile.country === undefined || /^(?:[a-z]{2,3}|OTHER)$/i.test(profile.country)) &&
+    (!profile.primaryConcerns || (profile.primaryConcerns.length <= 32 && profile.primaryConcerns.every(c => c.length <= 100))) &&
+    (!profile.websiteUrl || websiteUrl(profile.websiteUrl));
+}
 
 router.get("/onboarding/status", async (req, res) => {
   const { userId } = getAuthContext(req);
@@ -25,52 +36,13 @@ router.post("/onboarding/complete", async (req, res) => {
   const { userId } = getAuthContext(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-  const { name, industry, country, size, primaryConcerns, websiteUrl, timezone } = req.body;
-
-  if (!name || !industry || !country || !size) {
-    return res.status(400).json({ error: "name, industry, country, and size are required" });
-  }
-
-  const existing = await db
-    .select()
-    .from(organizationsTable)
-    .where(eq(organizationsTable.userId, userId));
-
-  let org;
-  if (existing.length > 0) {
-    const [updated] = await db
-      .update(organizationsTable)
-      .set({
-        name,
-        industry,
-        country,
-        size,
-        primaryConcerns: primaryConcerns ?? [],
-        websiteUrl: websiteUrl ?? null,
-        timezone: timezone ?? null,
-        onboardingCompletedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(organizationsTable.userId, userId))
-      .returning();
-    org = updated;
-  } else {
-    const [created] = await db
-      .insert(organizationsTable)
-      .values({
-        userId,
-        name,
-        industry,
-        country,
-        size,
-        primaryConcerns: primaryConcerns ?? [],
-        websiteUrl: websiteUrl ?? null,
-        timezone: timezone ?? null,
-        onboardingCompletedAt: new Date(),
-      })
-      .returning();
-    org = created;
-  }
+  const parsed = CompleteOnboardingBody.safeParse(req.body);
+  if (!parsed.success || !validProfile(parsed.data)) return res.status(400).json({ error: "Invalid profile" });
+  const profile = { ...parsed.data, name: parsed.data.name.trim(), onboardingCompletedAt: new Date() };
+  const [org] = await db.insert(organizationsTable)
+    .values({ userId, ...profile })
+    .onConflictDoUpdate({ target: organizationsTable.userId, set: profile })
+    .returning();
 
   return res.status(201).json(org);
 });
@@ -93,20 +65,10 @@ router.patch("/organizations/me", async (req, res) => {
   const { userId } = getAuthContext(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-  const { name, industry, country, size, primaryConcerns, websiteUrl, timezone } = req.body;
-
-  const [updated] = await db
-    .update(organizationsTable)
-    .set({
-      ...(name !== undefined && { name }),
-      ...(industry !== undefined && { industry }),
-      ...(country !== undefined && { country }),
-      ...(size !== undefined && { size }),
-      ...(primaryConcerns !== undefined && { primaryConcerns }),
-      ...(websiteUrl !== undefined && { websiteUrl }),
-      ...(timezone !== undefined && { timezone }),
-      updatedAt: new Date(),
-    })
+  const parsed = UpdateMyOrganizationBody.safeParse(req.body);
+  if (!parsed.success || !validProfile(parsed.data)) return res.status(400).json({ error: "Invalid profile" });
+  const [updated] = await db.update(organizationsTable)
+    .set(parsed.data)
     .where(eq(organizationsTable.userId, userId))
     .returning();
 

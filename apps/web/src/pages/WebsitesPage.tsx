@@ -3,7 +3,8 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useListWebsites, useCreateWebsite, getListWebsitesQueryKey } from "@business-shield/api-client-react";
+import { useListWebsites, useCreateWebsite, getListWebsitesQueryKey, getGetOnboardingStatusQueryKey, type OnboardingStatus } from "@business-shield/api-client-react";
+import { validWebsiteInput } from "@/lib/websiteInput";
 import { Link } from "wouter";
 import { Plus, Globe, Loader2, Activity, CheckCircle2, AlertTriangle, Clock } from "lucide-react";
 import { StatusBadge } from "@/components/shared/SeverityBadge";
@@ -15,15 +16,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Switch } from "@/components/ui/switch";
 import { motion } from "framer-motion";
-
-function getFaviconUrl(url: string) {
-  try {
-    const hostname = new URL(url).hostname;
-    return `https://www.google.com/s2/favicons?domain=${hostname}&sz=32`;
-  } catch {
-    return null;
-  }
-}
 
 function ScoreRing({ score, color }: { score: number; color: string }) {
   const r = 16;
@@ -45,12 +37,11 @@ function ScoreRing({ score, color }: { score: number; color: string }) {
 }
 
 export function WebsitesPage() {
-  const { data: websites, isLoading } = useListWebsites();
+  const { data: websites, isLoading, isError, refetch } = useListWebsites();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [monitor, setMonitor] = useState(true);
-  const [faviconErrors, setFaviconErrors] = useState<Set<number>>(new Set());
+  const [monitor, setMonitor] = useState(false);
 
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -63,16 +54,28 @@ export function WebsitesPage() {
         setOpen(false);
         setName("");
         setUrl("");
-      },
-      onError: (err: any) => {
-        toast({ title: "Error", description: err.message || "Failed to add website.", variant: "destructive" });
+        setMonitor(false);
       },
     },
   });
 
+  function openWebsiteForm() {
+    const profile = websites?.length === 0
+      ? queryClient.getQueryData<OnboardingStatus>(getGetOnboardingStatusQueryKey())?.organization
+      : undefined;
+    setName(profile?.name ?? "");
+    setUrl(profile?.websiteUrl ?? "");
+    setMonitor(false);
+    createWebsite.reset();
+    setOpen(true);
+  }
+
+  const validUrl = validWebsiteInput(url.trim());
+  const canSubmit = name.trim().length > 0 && validUrl && !createWebsite.isPending;
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    createWebsite.mutate({ data: { name, url, monitoringEnabled: monitor, scanFrequency: "weekly" } });
+    if (!canSubmit) return;
+    createWebsite.mutate({ data: { name: name.trim(), url: url.trim(), monitoringEnabled: monitor, scanFrequency: "weekly" } });
   };
 
   return (
@@ -82,7 +85,7 @@ export function WebsitesPage() {
           title="Websites"
           description="Track compliance, security, and accessibility posture across your web portfolio."
           actions={
-            <Button onClick={() => setOpen(true)} className="gap-2">
+            <Button onClick={openWebsiteForm} disabled={isLoading || isError || createWebsite.isPending} className="gap-2">
               <Plus className="h-4 w-4" />
               Add Website
             </Button>
@@ -132,25 +135,31 @@ export function WebsitesPage() {
             <DialogHeader>
               <DialogTitle>Add Website</DialogTitle>
               <DialogDescription>
-                Enter the URL to add it to your portfolio. You can run a scan from the website profile.
+                Add a public HTTP or HTTPS page you have permission to check. Leave out secrets and private query parameters.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4 py-4">
               <div className="space-y-2">
                 <Label htmlFor="name">Website Name</Label>
-                <Input id="name" placeholder="Acme Corp" value={name} onChange={(e) => setName(e.target.value)} required />
+                <Input id="name" maxLength={160} placeholder="Acme Corp" value={name} onChange={(e) => setName(e.target.value)} required />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="url">URL</Label>
-                <Input id="url" type="url" placeholder="https://example.com" value={url} onChange={(e) => setUrl(e.target.value)} required />
+                <Input id="url" type="url" aria-invalid={!!url && !validUrl} placeholder="https://example.com" value={url} onChange={(e) => setUrl(e.target.value)} required />
+                {url && !validUrl && <p role="alert" className="text-sm text-red-400">
+                  Enter a public HTTP or HTTPS URL without credentials or a custom port.
+                </p>}
               </div>
               <div className="flex items-center space-x-2 pt-2">
                 <Switch id="monitor" checked={monitor} onCheckedChange={setMonitor} />
-                <Label htmlFor="monitor">Enable monitoring settings</Label>
+                <Label htmlFor="monitor">Request weekly scans (requires a running worker)</Label>
               </div>
+              {createWebsite.isError && <p role="alert" className="text-sm text-red-400">
+                Could not add website. Check the page address and your connection, then try again.
+              </p>}
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-                <Button type="submit" disabled={createWebsite.isPending} className="gap-2">
+                <Button type="submit" disabled={!canSubmit} className="gap-2">
                   {createWebsite.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                   Add Website
                 </Button>
@@ -161,7 +170,7 @@ export function WebsitesPage() {
 
         {/* Website grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {isLoading ? (
+          {isError ? <p role="alert">Sites unavailable. <Button onClick={() => void refetch()}>Retry</Button></p> : isLoading ? (
             Array.from({ length: 3 }).map((_, i) => (
               <Card key={i} className="overflow-hidden">
                 <CardContent className="p-6 space-y-4">
@@ -178,8 +187,6 @@ export function WebsitesPage() {
             ))
           ) : websites && websites.length > 0 ? (
             websites.map((site, i) => {
-              const faviconUrl = getFaviconUrl(site.url);
-              const faviconBroken = faviconErrors.has(site.id);
               const compliance = site.complianceScore ?? null;
               const risk = site.riskScore ?? null;
 
@@ -196,16 +203,7 @@ export function WebsitesPage() {
                         {/* Header row */}
                         <div className="flex items-center gap-3 mb-4">
                           <div className="h-10 w-10 rounded-xl bg-primary/5 border border-border flex items-center justify-center flex-shrink-0 overflow-hidden">
-                            {faviconUrl && !faviconBroken ? (
-                              <img
-                                src={faviconUrl}
-                                alt=""
-                                className="h-5 w-5 object-contain"
-                                onError={() => setFaviconErrors((s) => new Set([...s, site.id]))}
-                              />
-                            ) : (
-                              <Globe className="h-5 w-5 text-primary/60" />
-                            )}
+                            <Globe className="h-5 w-5 text-primary/60" />
                           </div>
                           <div className="min-w-0 flex-1">
                             <h3 className="font-semibold truncate group-hover:text-primary transition-colors">{site.name}</h3>
@@ -222,7 +220,7 @@ export function WebsitesPage() {
                                 score={compliance ?? 0}
                                 color={compliance != null && compliance >= 80 ? "#34d399" : "#fbbf24"}
                               />
-                              <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold rotate-90">
+                              <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold">
                                 {compliance != null ? Math.round(compliance) : "--"}
                               </span>
                             </div>
@@ -235,7 +233,7 @@ export function WebsitesPage() {
                                 score={risk ?? 0}
                                 color={risk != null && risk < 30 ? "#34d399" : "#f87171"}
                               />
-                              <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold rotate-90">
+                              <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold">
                                 {risk != null ? Math.round(risk) : "--"}
                               </span>
                             </div>
@@ -247,7 +245,7 @@ export function WebsitesPage() {
                               <Activity className={`h-5 w-5 ${site.monitoringEnabled ? "text-green-400" : "text-muted-foreground/30"}`} />
                             </div>
                             <p className="text-[10px] text-muted-foreground">
-                              {site.monitoringEnabled ? "Monitored" : "Paused"}
+                              {site.monitoringEnabled ? "Requested" : "Manual"}
                             </p>
                           </div>
                         </div>
@@ -275,7 +273,7 @@ export function WebsitesPage() {
               <p className="text-muted-foreground text-sm mb-6 max-w-sm mx-auto">
                 Add your first website to track compliance, security, and accessibility posture.
               </p>
-              <Button onClick={() => setOpen(true)} className="gap-2">
+              <Button onClick={openWebsiteForm} disabled={isLoading || isError || createWebsite.isPending} className="gap-2">
                 <Plus className="h-4 w-4" />
                 Add Your First Website
               </Button>

@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useGetScan, useListFindings } from "@business-shield/api-client-react";
+import { ScanComparison } from "@/components/ScanComparison";
+import { markFindingFixed, type ScanFinding, useGetScan, useListFindings, getGetScanQueryKey, getListFindingsQueryKey, getGetRiskBreakdownQueryKey, getGetDashboardSummaryQueryKey } from "@business-shield/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { SeverityBadge, StatusBadge } from "@/components/shared/SeverityBadge";
 import {
@@ -17,25 +18,36 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
 
-const BASE_URL = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
-
 export function ScanDetailPage() {
   const { id, scanId } = useParams();
-  const parsedScanId = parseInt(scanId || "0", 10);
-  const websiteId = parseInt(id || "0", 10);
-  const { toast } = useToast();
-
+  const parsedScanId = Number(scanId);
+  const websiteId = Number(id);
   const queryClient = useQueryClient();
-
-  const { data: scan, isLoading: loadingScan } = useGetScan(parsedScanId, {
-    query: { enabled: !!parsedScanId, queryKey: ["getScan", parsedScanId] },
+  const valid = [websiteId, parsedScanId].every(n => Number.isInteger(n) && n > 0 && n <= 2147483647);
+  const { data: scan, isLoading: loadingScan, isError, refetch } = useGetScan(parsedScanId, {
+    query: { enabled: valid, queryKey: getGetScanQueryKey(parsedScanId),
+      refetchInterval: q => ["queued", "running"].includes(q.state.data?.status ?? "") ? 2000 : false },
   });
-  const { data: findings, isLoading: loadingFindings } = useListFindings(parsedScanId, {
-    query: { enabled: !!parsedScanId, queryKey: ["listFindings", parsedScanId] },
+  const { data: findings, isLoading: loadingFindings, isError: findingsError, refetch: retryFindings } = useListFindings(parsedScanId, {
+    query: { enabled: scan?.status === "completed" && scan.websiteId === websiteId, queryKey: getListFindingsQueryKey(parsedScanId) },
   });
 
   function invalidateFindings() {
-    queryClient.invalidateQueries({ queryKey: ["listFindings", parsedScanId] });
+    queryClient.invalidateQueries({ queryKey: getListFindingsQueryKey(parsedScanId) });
+    queryClient.invalidateQueries({ queryKey: getGetRiskBreakdownQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+  }
+
+  if (!scan || isError || scan.websiteId !== websiteId || scan.status !== "completed") {
+    const failed = scan?.status === "failed";
+    const unavailable = isError || !valid || (!loadingScan && scan?.websiteId !== websiteId);
+    return <AppLayout><div className="mx-auto max-w-2xl space-y-4 p-8">
+      <Link href="/websites" className="underline">Back to websites</Link>
+      <h1 role="status" className="text-2xl font-bold">{unavailable ? "Scan unavailable" : loadingScan ? "Loading scan…" : failed ? "Scan failed" : "Scan in progress"}</h1>
+      {!unavailable && !loadingScan && <p>{failed ? scan?.summary ?? "No results were recorded." : "Results will appear here when the scan finishes."}</p>}
+      {isError && <Button onClick={() => void refetch()}>Try again</Button>}
+      {valid && <Link href={`/websites/${websiteId}`} className="block underline">View website</Link>}
+    </div></AppLayout>;
   }
 
   const categories = findings ? Array.from(new Set(findings.map((f) => f.category))) : [];
@@ -54,16 +66,26 @@ export function ScanDetailPage() {
           </Link>
           <PageHeader
             title="Scan Results"
-            description={scan ? `Completed ${new Date(scan.createdAt).toLocaleString()}` : "Loading..."}
+            description={scan.completedAt ? `Completed ${new Date(scan.completedAt).toLocaleString()}` : "Completed scan"}
             actions={scan ? <StatusBadge status={scan.status} /> : null}
           />
         </div>
+
+        <p className="break-words text-sm text-muted-foreground">{scan.summary}</p>
+        {scan.scannerVersion && <details className="text-sm text-muted-foreground">
+          <summary className="cursor-pointer text-foreground">{scan.isFull ? "Full" : "Partial"} scan · {scan.scanTypes.join(", ")} · Rules v{scan.scannerVersion}</summary>
+          <dl className="mt-3 space-y-1 break-all">
+            <dt>Page and check configuration (SHA-256)</dt><dd className="font-mono text-xs">{scan.scopeHash}</dd>
+            <dt>HTML and checked headers (SHA-256)</dt><dd className="font-mono text-xs">{scan.documentHash}</dd>
+          </dl>
+        </details>}
+        {!findingsError && findings && <ScanComparison scan={scan} findings={findings} />}
 
         {/* Score cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
             {
-              label: "Compliance Score",
+              label: "Check score",
               value: scan?.complianceScore != null ? `${Math.round(scan.complianceScore)}%` : "--",
               icon: ShieldCheck,
               color: scan?.complianceScore != null && scan.complianceScore > 80 ? "text-emerald-400" : "text-amber-400",
@@ -137,7 +159,9 @@ export function ScanDetailPage() {
             <CardDescription>All issues detected during this scan, grouped by category</CardDescription>
           </CardHeader>
           <CardContent>
-            {loadingFindings ? (
+            {findingsError || (findings && scan.findingsCount != null && findings.length !== scan.findingsCount) ? (
+              <div role="alert">Could not load all findings. <Button onClick={() => void retryFindings()}>Try again</Button></div>
+            ) : loadingFindings ? (
               <div className="space-y-4">
                 {Array.from({ length: 4 }).map((_, i) => (
                   <Skeleton key={i} className="h-24 w-full rounded-xl" />
@@ -174,8 +198,8 @@ export function ScanDetailPage() {
                 <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-400/10 mx-auto mb-4">
                   <ShieldCheck className="h-8 w-8 text-emerald-400" />
                 </div>
-                <p className="text-lg font-semibold text-emerald-400 mb-1">Clean Bill of Health!</p>
-                <p className="text-sm text-muted-foreground">No issues found. Your website is fully compliant.</p>
+                <p className="text-lg font-semibold text-emerald-400 mb-1">No findings from these checks</p>
+                <p className="text-sm text-muted-foreground">This result covers the selected checks on one page. Manual review is still needed.</p>
               </div>
             )}
           </CardContent>
@@ -185,7 +209,7 @@ export function ScanDetailPage() {
   );
 }
 
-function FindingCard({ finding, index, onFixed }: { finding: any; index: number; onFixed: () => void }) {
+function FindingCard({ finding, index, onFixed }: { finding: ScanFinding; index: number; onFixed: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const [fixing, setFixing] = useState(false);
   const { toast } = useToast();
@@ -194,12 +218,8 @@ function FindingCard({ finding, index, onFixed }: { finding: any; index: number;
     e.stopPropagation();
     setFixing(true);
     try {
-      const res = await fetch(`${BASE_URL}/api/findings/${finding.id}/fix`, {
-        method: "PATCH",
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to mark as fixed");
-      toast({ title: "Marked as fixed", description: "Finding has been resolved." });
+      await markFindingFixed(finding.id);
+      toast({ title: "Marked as fixed", description: "Run another scan to verify the change." });
       onFixed();
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -218,14 +238,14 @@ function FindingCard({ finding, index, onFixed }: { finding: any; index: number;
       }`}
     >
       <div
-        className="flex items-start justify-between gap-4 p-4 cursor-pointer"
+        className="flex flex-wrap items-start justify-between gap-4 p-4 cursor-pointer"
         onClick={() => setExpanded(!expanded)}
       >
         <div className="flex items-start gap-3 flex-1 min-w-0">
           <SeverityBadge severity={finding.severity} />
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap mb-0.5">
-              <h4 className="text-sm font-semibold truncate">{finding.title}</h4>
+              <h4 className="text-sm font-semibold"><button className="text-left" aria-expanded={expanded} onClick={e => { e.stopPropagation(); setExpanded(!expanded); }}>{finding.title}</button></h4>
               <Badge variant="outline" className="text-[10px] capitalize flex-shrink-0">{finding.category}</Badge>
               {finding.wcagCriteria && (
                 <Badge variant="outline" className="text-[10px] flex-shrink-0">{finding.wcagCriteria}</Badge>

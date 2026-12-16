@@ -7,5 +7,6 @@
  */
 
 export interface ScanTriggerInput {
+  /** Omit or use [full] for all applicable checks. Privacy checks depend on profile settings. */
   scanTypes?: string[];
 }

@@ -16,4 +16,5 @@ export const AlertType = {
   security_issue: 'security_issue',
   downtime: 'downtime',
   info: 'info',
+  report_generated: 'report_generated',
 } as const;

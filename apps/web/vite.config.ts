@@ -33,15 +33,14 @@ export default defineConfig({
   server: {
     port,
     strictPort: true,
-    host: "0.0.0.0",
-    allowedHosts: true,
+    proxy: { "/api": process.env.API_ORIGIN ?? "http://127.0.0.1:8080" },
+    host: "127.0.0.1",
     fs: {
       strict: true,
     },
   },
   preview: {
     port,
-    host: "0.0.0.0",
-    allowedHosts: true,
+    host: "127.0.0.1",
   },
 });

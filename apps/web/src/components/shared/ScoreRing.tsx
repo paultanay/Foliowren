@@ -1,6 +1,7 @@
 interface ScoreRingProps {
   score: number | null | undefined;
   size?: number;
+  risk?: boolean;
   strokeWidth?: number;
   label?: string;
   className?: string;
@@ -9,6 +10,7 @@ interface ScoreRingProps {
 export function ScoreRing({
   score,
   size = 120,
+  risk = false,
   strokeWidth = 8,
   label,
   className = ""
@@ -25,9 +27,10 @@ export function ScoreRing({
   // Determine color based on score
   let colorClass = "text-muted"; // fallback
   if (displayScore !== null) {
-    if (displayScore >= 90) colorClass = "text-emerald-500";
-    else if (displayScore >= 70) colorClass = "text-yellow-500";
-    else if (displayScore >= 50) colorClass = "text-orange-500";
+    const value = risk ? 100 - displayScore : displayScore;
+    if (value >= 90) colorClass = "text-emerald-500";
+    else if (value >= 70) colorClass = "text-yellow-500";
+    else if (value >= 50) colorClass = "text-orange-500";
     else colorClass = "text-destructive";
   }
 

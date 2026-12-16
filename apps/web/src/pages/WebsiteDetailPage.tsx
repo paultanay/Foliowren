@@ -1,4 +1,4 @@
-import { useParams, Link } from "wouter";
+import { useParams, Link, useLocation } from "wouter";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import {
   useListScans,
   useGetMonitoringConfig,
   useTriggerScan,
-  getListScansQueryKey
+  getGetMonitoringConfigQueryKey, getListScansQueryKey
 } from "@business-shield/api-client-react";
 import { ScoreRing } from "@/components/shared/ScoreRing";
 import { StatusBadge } from "@/components/shared/SeverityBadge";
@@ -21,28 +21,30 @@ import { Badge } from "@/components/ui/badge";
 
 export function WebsiteDetailPage() {
   const { id } = useParams();
-  const websiteId = parseInt(id || "0", 10);
+  const websiteId = Number(id);
+  const [, navigate] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const { data: website, isLoading: loadingWebsite } = useGetWebsite(websiteId, {
+  const { data: website, isLoading: loadingWebsite, isError: siteError } = useGetWebsite(websiteId, {
     query: { enabled: !!websiteId, queryKey: getGetWebsiteQueryKey(websiteId) }
   });
 
-  const { data: scans, isLoading: loadingScans } = useListScans(websiteId, {
-    query: { enabled: !!websiteId, queryKey: ["listScans", websiteId] } // simplified query key fallback
+  const { data: scans, isLoading: loadingScans, isError: scanError } = useListScans(websiteId, {
+    query: { enabled: !!websiteId, queryKey: getListScansQueryKey(websiteId), refetchInterval: q => q.state.data?.some(s => ["queued", "running"].includes(s.status)) ? 2000 : false }
   });
 
-  const { data: monitoring, isLoading: loadingMonitoring } = useGetMonitoringConfig(websiteId, {
-    query: { enabled: !!websiteId, queryKey: ["getMonitoringConfig", websiteId] }
+  const { data: monitoring, isLoading: loadingMonitoring, isError: monitoringError } = useGetMonitoringConfig(websiteId, {
+    query: { enabled: !!websiteId, queryKey: getGetMonitoringConfigQueryKey(websiteId) }
   });
 
   const triggerScanMutation = useTriggerScan({
     mutation: {
-      onSuccess: () => {
-        toast({ title: "Scan started", description: "The scan is now queued." });
-        queryClient.invalidateQueries({ queryKey: ["listScans", websiteId] });
+      onSuccess: scan => {
+        toast({ title: "Scan started", description: "Results will update automatically." });
+        queryClient.invalidateQueries({ queryKey: getListScansQueryKey(websiteId) });
         queryClient.invalidateQueries({ queryKey: getGetWebsiteQueryKey(websiteId) });
+        navigate(`/websites/${websiteId}/scans/${scan.id}`);
       },
       onError: (err: any) => {
         toast({ title: "Failed to start scan", description: err.message, variant: "destructive" });
@@ -50,6 +52,7 @@ export function WebsiteDetailPage() {
     }
   });
 
+  if (siteError || (!loadingWebsite && !website)) return <AppLayout><div role="alert" className="p-6">Website unavailable. <Link href="/websites" className="underline">Back to websites</Link></div></AppLayout>;
   return (
     <AppLayout>
       <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
@@ -61,7 +64,7 @@ export function WebsiteDetailPage() {
             {website && <StatusBadge status={website.status} />}
             <Button
               onClick={() => triggerScanMutation.mutate({ id: websiteId, data: { scanTypes: ["full"] } })}
-              disabled={triggerScanMutation.isPending || website?.status === "paused"}
+              disabled={!website || scans?.some(s => ["running", "queued"].includes(s.status)) || triggerScanMutation.isPending || website?.status === "paused"}
             >
               <Play className="mr-2 h-4 w-4" />
               {triggerScanMutation.isPending ? "Starting..." : "Run New Scan"}
@@ -73,10 +76,10 @@ export function WebsiteDetailPage() {
           <Card>
             <CardContent className="p-6 flex justify-between items-center">
               <div>
-                <p className="text-sm font-medium text-muted-foreground mb-1">Compliance Score</p>
+                <p className="text-sm font-medium text-muted-foreground mb-1">Check score</p>
                 {loadingWebsite ? <Skeleton className="h-8 w-16" /> : (
                   <span className={`text-3xl font-bold ${website?.complianceScore && website.complianceScore > 80 ? 'text-emerald-500' : 'text-yellow-500'}`}>
-                    {website?.complianceScore ? Math.round(website.complianceScore) : '--'}
+                    {website?.complianceScore != null ? Math.round(website.complianceScore) : '--'}
                   </span>
                 )}
               </div>
@@ -89,12 +92,12 @@ export function WebsiteDetailPage() {
               <div>
                 <p className="text-sm font-medium text-muted-foreground mb-1">Risk Score</p>
                 {loadingWebsite ? <Skeleton className="h-8 w-16" /> : (
-                  <span className={`text-3xl font-bold ${website?.riskScore && website.riskScore < 20 ? 'text-emerald-500' : 'text-destructive'}`}>
-                    {website?.riskScore ? Math.round(website.riskScore) : '--'}
+                  <span className={`text-3xl font-bold ${website?.riskScore != null && website.riskScore < 20 ? 'text-emerald-500' : 'text-destructive'}`}>
+                    {website?.riskScore != null ? Math.round(website.riskScore) : '--'}
                   </span>
                 )}
               </div>
-              <ScoreRing score={website?.riskScore} size={64} strokeWidth={6} />
+              <ScoreRing risk score={website?.riskScore} size={64} strokeWidth={6} />
             </CardContent>
           </Card>
 
@@ -104,10 +107,10 @@ export function WebsiteDetailPage() {
                 <Activity className="h-5 w-5 text-muted-foreground" />
                 <p className="text-sm font-medium text-muted-foreground">Monitoring</p>
               </div>
-              {loadingMonitoring ? <Skeleton className="h-6 w-full mt-2" /> : (
+              {monitoringError ? "Settings unavailable" : loadingMonitoring ? <Skeleton className="h-6 w-full mt-2" /> : (
                 <div className="mt-2 space-y-1">
                   <div className="flex items-center gap-2">
-                    <StatusBadge status={monitoring?.enabled ? "active" : "paused"} />
+                    <span>{monitoring?.enabled ? "Requested" : "Off"}</span>
                     <span className="text-sm capitalize">{monitoring?.frequency || 'manual'} frequency</span>
                   </div>
                 </div>
@@ -137,7 +140,7 @@ export function WebsiteDetailPage() {
 
           <Card>
             <div className="divide-y divide-border">
-              {loadingScans ? (
+              {scanError ? <p role="alert" className="p-6">Scan history unavailable.</p> : loadingScans ? (
                 Array.from({ length: 3 }).map((_, i) => (
                   <div key={i} className="p-6 flex items-center justify-between">
                     <div className="space-y-2 w-1/3">
@@ -158,9 +161,9 @@ export function WebsiteDetailPage() {
                         </span>
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        {scan.summary || `${scan.findingsCount || 0} findings detected`}
+                        {scan.summary || `${scan.findingsCount ?? "Pending"} findings detected`}
                       </p>
-                      <div className="flex gap-2 mt-2">
+                      <div className="flex flex-wrap gap-2 mt-2">
                         {scan.scanTypes.map(type => (
                           <Badge key={type} variant="secondary" className="text-xs capitalize">{type}</Badge>
                         ))}

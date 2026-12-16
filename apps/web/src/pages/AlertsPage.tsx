@@ -1,6 +1,6 @@
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { useListAlerts, useMarkAllAlertsRead } from "@business-shield/api-client-react";
+import { useListAlerts, useMarkAllAlertsRead, markAlertRead, getListAlertsQueryKey, getGetDashboardSummaryQueryKey } from "@business-shield/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { SeverityBadge } from "@/components/shared/SeverityBadge";
 import { Bell, Check, AlertTriangle, Shield, Clock, Loader2 } from "lucide-react";
@@ -10,23 +10,22 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 
-const BASE_URL = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
-
 export function AlertsPage() {
-  const { data: alerts, isLoading } = useListAlerts();
+  const { data: alerts, isLoading, isError, refetch } = useListAlerts();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [markingId, setMarkingId] = useState<number | null>(null);
 
+  function refresh() {
+    queryClient.invalidateQueries({ queryKey: getListAlertsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+  }
+
   async function handleMarkRead(alertId: number) {
     setMarkingId(alertId);
     try {
-      const res = await fetch(`${BASE_URL}/api/alerts/${alertId}/read`, {
-        method: "PATCH",
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to mark as read");
-      queryClient.invalidateQueries({ queryKey: ["listAlerts"] });
+      await markAlertRead(alertId);
+      refresh();
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
     } finally {
@@ -36,9 +35,10 @@ export function AlertsPage() {
 
   const markAllRead = useMarkAllAlertsRead({
     mutation: {
+      onError: () => toast({ title: "Could not mark alerts as read", variant: "destructive" }),
       onSuccess: () => {
         toast({ title: "All caught up", description: "All alerts marked as read." });
-        queryClient.invalidateQueries({ queryKey: ["listAlerts"] });
+        refresh();
       }
     }
   });
@@ -68,7 +68,7 @@ export function AlertsPage() {
 
         <Card>
           <div className="divide-y divide-border">
-            {isLoading ? (
+            {isError ? <p role="alert" className="p-4">Alerts unavailable. <Button onClick={() => void refetch()}>Retry</Button></p> : isLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="p-4 flex gap-4">
                   <Skeleton className="h-8 w-8 rounded-full" />

@@ -223,6 +223,26 @@ paths:
                   $ref: "#/components/schemas/ScanFinding"
 
   # ─── Monitoring ──────────────────────────────────────────────────────────────
+  /findings/{id}/fix:
+    patch:
+      operationId: markFindingFixed
+      summary: Record a manual resolution without changing the measured score
+      tags: [scans]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Updated finding
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanFinding"
+
   /websites/{id}/monitoring:
     get:
       operationId: getMonitoringConfig
@@ -352,7 +372,7 @@ paths:
     post:
       operationId: generateReport
       tags: [reports]
-      summary: Generate a compliance report for a scan
+      summary: Generate a review report for one completed scan
       parameters:
         - name: id
           in: path
@@ -387,7 +407,7 @@ paths:
     post:
       operationId: generatePolicy
       tags: [policies]
-      summary: Generate a policy document
+      summary: Generate a policy draft for review
       requestBody:
         required: true
         content:
@@ -517,7 +537,7 @@ paths:
     post:
       operationId: inviteTeamMember
       tags: [team]
-      summary: Invite a team member
+      summary: Add a roster entry without sending email or granting access
       requestBody:
         required: true
         content:
@@ -526,7 +546,7 @@ paths:
               $ref: "#/components/schemas/TeamInviteInput"
       responses:
         "201":
-          description: Invited
+          description: Added to roster
           content:
             application/json:
               schema:
@@ -722,7 +742,7 @@ components:
           type: boolean
         scanFrequency:
           type: ["string", "null"]
-          enum: [daily, weekly, monthly, "null"]
+          enum: [hourly, daily, weekly, monthly, null]
         sslExpiresAt:
           type: ["string", "null"]
         createdAt:
@@ -743,7 +763,7 @@ components:
           type: boolean
         scanFrequency:
           type: string
-          enum: [daily, weekly, monthly]
+          enum: [hourly, daily, weekly, monthly]
 
     WebsiteUpdate:
       type: object
@@ -759,7 +779,7 @@ components:
           type: boolean
         scanFrequency:
           type: string
-          enum: [daily, weekly, monthly]
+          enum: [hourly, daily, weekly, monthly]
 
     # ── Scans ─────────────────────────────────────────────────────────────────
     Scan:
@@ -777,6 +797,17 @@ components:
           type: array
           items:
             type: string
+        isFull:
+          type: ["boolean", "null"]
+          description: All applicable categories were checked. Unknown for legacy results.
+        scannerVersion:
+          type: ["string", "null"]
+        scopeHash:
+          type: ["string", "null"]
+          description: SHA-256 of the target and applied check configuration.
+        documentHash:
+          type: ["string", "null"]
+          description: SHA-256 fingerprint of decoded HTML and checked response headers.
         riskScore:
           type: ["integer", "null"]
         complianceScore:
@@ -805,7 +836,7 @@ components:
           type: array
           items:
             type: string
-          default: [accessibility, ssl, security, privacy, seo, performance]
+          description: Omit or use [full] for all applicable checks. Privacy checks depend on profile settings.
 
     # ── Findings ──────────────────────────────────────────────────────────────
     ScanFinding:
@@ -852,7 +883,7 @@ components:
           type: boolean
         frequency:
           type: string
-          enum: [hourly, daily, weekly]
+          enum: [hourly, daily, weekly, monthly]
         alertChannels:
           type: array
           items:
@@ -877,7 +908,7 @@ components:
           type: boolean
         frequency:
           type: string
-          enum: [hourly, daily, weekly]
+          enum: [hourly, daily, weekly, monthly]
         emailAlerts:
           type: boolean
         slackWebhookUrl:
@@ -900,7 +931,7 @@ components:
           type: ["integer", "null"]
         type:
           type: string
-          enum: [scan_complete, ssl_expiry, compliance_drift, security_issue, downtime, info]
+          enum: [scan_complete, ssl_expiry, compliance_drift, security_issue, downtime, info, report_generated]
         severity:
           type: string
           enum: [critical, high, medium, low, info]
@@ -1045,9 +1076,9 @@ components:
         date:
           type: string
         complianceScore:
-          type: integer
+          type: ["integer", "null"]
         riskScore:
-          type: integer
+          type: ["integer", "null"]
 
     RiskCategory:
       type: object
@@ -1056,11 +1087,11 @@ components:
         category:
           type: string
         score:
-          type: integer
+          type: ["integer", "null"]
         issueCount:
           type: integer
         change:
-          type: integer
+          type: ["integer", "null"]
 
     # ── Team ──────────────────────────────────────────────────────────────────
     TeamMember:
@@ -1080,7 +1111,7 @@ components:
           enum: [owner, admin, member, viewer]
         status:
           type: string
-          enum: [active, invited, suspended]
+          enum: [active, invited, suspended, listed]
         createdAt:
           type: string
 
@@ -1244,6 +1275,18 @@ components:
           type: string
         resourceId:
           type: ["string", "null"]
+        metadata:
+          type: ["object", "null"]
+          properties:
+            actor:
+              type: string
+              enum: [session, api_key]
+            method:
+              type: string
+            path:
+              type: string
+            status:
+              type: integer
         ipAddress:
           type: ["string", "null"]
         createdAt:

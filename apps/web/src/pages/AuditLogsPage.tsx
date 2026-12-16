@@ -1,190 +1,176 @@
+import { useRef, useState } from "react";
+import { Key, RefreshCw, Shield, User } from "lucide-react";
+import {
+  useListAuditLogs,
+  type AuditLog,
+} from "@business-shield/api-client-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { useListAuditLogs } from "@business-shield/api-client-react";
-import { Shield, Search, Activity, User, Globe, Key, FileText, Settings } from "lucide-react";
-import { motion } from "framer-motion";
-import { useState } from "react";
+import { Label } from "@/components/ui/label";
 
-const ACTION_ICONS: Record<string, any> = {
-  scan: Globe,
-  website: Globe,
-  policy: FileText,
-  key: Key,
-  team: User,
-  alert: Activity,
-  report: FileText,
-  settings: Settings,
-};
+const PAGE_SIZE = 25;
 
-const ACTION_COLORS: Record<string, string> = {
-  create: "text-green-400 bg-green-400/10",
-  delete: "text-red-400 bg-red-400/10",
-  update: "text-blue-400 bg-blue-400/10",
-  revoke: "text-amber-400 bg-amber-400/10",
-  invite: "text-violet-400 bg-violet-400/10",
-  run: "text-cyan-400 bg-cyan-400/10",
-};
-
-function getActionColor(action: string): string {
-  for (const [key, color] of Object.entries(ACTION_COLORS)) {
-    if (action.toLowerCase().includes(key)) return color;
-  }
-  return "text-muted-foreground bg-muted/50";
+function actorFor(log: AuditLog) {
+  const metadata = "metadata" in log ? log.metadata : null;
+  const actor =
+    metadata && typeof metadata === "object" && "actor" in metadata
+      ? metadata.actor
+      : null;
+  if (actor === "api_key") return { label: "API key", Icon: Key };
+  if (actor === "session") return { label: "Browser session", Icon: User };
+  return { label: "Source unknown", Icon: Shield };
 }
 
-function getActionIcon(action: string, resource: string) {
-  const resourceLower = resource.toLowerCase();
-  for (const [key, Icon] of Object.entries(ACTION_ICONS)) {
-    if (resourceLower.includes(key)) return Icon;
-  }
-  return Activity;
-}
-
-function formatRelative(dateStr: string): string {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMin = Math.floor(diffMs / 60000);
-  const diffHr = Math.floor(diffMin / 60);
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  if (diffHr < 24) return `${diffHr}h ago`;
-  if (diffDay < 7) return `${diffDay}d ago`;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+function AuditEvent({ log }: { log: AuditLog }) {
+  const { label, Icon } = actorFor(log);
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 py-4">
+      <div className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold">{log.action}</span>
+          <Badge variant="secondary">
+            {log.resource}
+            {log.resourceId && " #" + log.resourceId}
+          </Badge>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+          <Icon aria-hidden="true" size={15} />
+          {label}
+          {log.ipAddress && <span>· {log.ipAddress}</span>}
+        </div>
+      </div>
+      <time dateTime={log.createdAt} className="text-sm text-muted-foreground">
+        {new Date(log.createdAt).toLocaleString()}
+      </time>
+    </li>
+  );
 }
 
 export function AuditLogsPage() {
   const [search, setSearch] = useState("");
-  const { data: logs = [], isLoading } = useListAuditLogs({});
-
-  const filtered = logs.filter(
-    (l) =>
-      !search ||
-      l.action.toLowerCase().includes(search.toLowerCase()) ||
-      l.resource.toLowerCase().includes(search.toLowerCase()) ||
-      (l.resourceId ?? "").toLowerCase().includes(search.toLowerCase()),
+  const [page, setPage] = useState(0);
+  const searchInput = useRef<HTMLInputElement>(null);
+  function showPage(next: number) {
+    setPage(next);
+    searchInput.current?.focus();
+  }
+  // Fetch one extra row so an exact multiple of the page size has no empty next page.
+  const { data, isError, isFetching, refetch } = useListAuditLogs({
+    limit: PAGE_SIZE + 1,
+    offset: page * PAGE_SIZE,
+  });
+  const rows = data?.slice(0, PAGE_SIZE) ?? [];
+  const query = search.trim().toLowerCase();
+  const filtered = rows.filter((log) =>
+    [
+      log.action,
+      log.resource,
+      log.resourceId,
+      log.ipAddress,
+      actorFor(log).label,
+    ].some((value) => value?.toLowerCase().includes(query)),
   );
-
+  const hasNext = data && data.length > PAGE_SIZE;
   return (
     <AppLayout>
-      <div className="max-w-5xl mx-auto px-4 md:px-8 py-8 space-y-6">
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 md:px-8">
         <PageHeader
-          title="Audit Logs"
-          description="Complete history of all actions performed in your account"
+          title="Audit log"
+          description="Selected account events, newest first. Times use your local time zone. Older entries may lack a source."
+          actions={
+            <Button
+              variant="outline"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw size={16} />
+              {isFetching ? "Loading…" : "Refresh"}
+            </Button>
+          }
         />
-
-        {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[
-            { label: "Total Events", value: logs.length, icon: Activity, color: "text-primary" },
-            { label: "Today", value: logs.filter(l => {
-              const d = new Date(l.createdAt);
-              const now = new Date();
-              return d.toDateString() === now.toDateString();
-            }).length, icon: Shield, color: "text-green-400" },
-            { label: "This Week", value: logs.filter(l => {
-              const d = new Date(l.createdAt);
-              const now = new Date();
-              return now.getTime() - d.getTime() < 7 * 24 * 60 * 60 * 1000;
-            }).length, icon: User, color: "text-blue-400" },
-            { label: "Resources", value: new Set(logs.map(l => l.resource)).size, icon: Globe, color: "text-violet-400" },
-          ].map((stat) => (
-            <Card key={stat.label} className="bg-card/50">
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs text-muted-foreground">{stat.label}</p>
-                  <stat.icon className={`h-4 w-4 ${stat.color}`} />
-                </div>
-                <p className="text-2xl font-bold">{stat.value}</p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-
-        {/* Search + table */}
         <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center gap-3">
-              <CardTitle className="text-base flex items-center gap-2">
-                <Shield className="h-4 w-4 text-primary" />
-                Event Log
-              </CardTitle>
-              <div className="relative ml-auto w-64">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                <Input
-                  placeholder="Search actions or resources…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="pl-9 h-8 text-sm"
-                />
-              </div>
-            </div>
+          <CardHeader className="gap-2">
+            <Label htmlFor="event-search">Search this page</Label>
+            <Input
+              id="event-search"
+              ref={searchInput}
+              type="search"
+              placeholder="Action, ID, IP or source"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            {data && !isError && (
+              <p role="status" className="text-sm text-muted-foreground">
+                Showing {filtered.length} of {rows.length} events on page{" "}
+                {page + 1}.
+              </p>
+            )}
           </CardHeader>
-          <CardContent className="p-0">
-            {isLoading ? (
-              <div className="space-y-0 divide-y divide-border">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-4 px-6 py-3">
-                    <div className="h-8 w-8 rounded-lg bg-muted/30 animate-pulse" />
-                    <div className="flex-1 space-y-1.5">
-                      <div className="h-3.5 w-40 bg-muted/30 rounded animate-pulse" />
-                      <div className="h-3 w-24 bg-muted/20 rounded animate-pulse" />
-                    </div>
-                    <div className="h-3 w-16 bg-muted/20 rounded animate-pulse" />
-                  </div>
-                ))}
+          <CardContent>
+            {isError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm"
+              >
+                Couldn’t load events on page {page + 1}.
+                <Button
+                  variant="outline"
+                  disabled={isFetching}
+                  onClick={() => void refetch()}
+                >
+                  Try again
+                </Button>
               </div>
-            ) : filtered.length === 0 ? (
-              <div className="text-center py-16">
-                <Activity className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
-                <p className="text-sm text-muted-foreground">
-                  {search ? "No matching events" : "No audit events recorded yet"}
-                </p>
+            ) : !data ? (
+              <p role="status">Loading audit events…</p>
+            ) : filtered.length ? (
+              <ol className="divide-y">
+                {filtered.map((log) => (
+                  <AuditEvent key={log.id} log={log} />
+                ))}
+              </ol>
+            ) : query ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 py-6 text-sm">
+                No matching events on this page.
+                <Button variant="outline" onClick={() => setSearch("")}>
+                  Clear search
+                </Button>
               </div>
             ) : (
-              <div className="divide-y divide-border">
-                {filtered.map((log, i) => {
-                  const Icon = getActionIcon(log.action, log.resource);
-                  const actionColor = getActionColor(log.action);
-                  return (
-                    <motion.div
-                      key={log.id}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ delay: i * 0.02 }}
-                      className="flex items-center gap-4 px-6 py-3 hover:bg-muted/20 transition-colors"
-                    >
-                      <div className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg ${actionColor}`}>
-                        <Icon className="h-3.5 w-3.5" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-medium">{log.action}</span>
-                          <Badge variant="outline" className="text-[10px] h-4 px-1.5">
-                            {log.resource}
-                          </Badge>
-                          {log.resourceId && (
-                            <span className="text-xs text-muted-foreground font-mono">
-                              #{log.resourceId}
-                            </span>
-                          )}
-                        </div>
-                        {log.ipAddress && (
-                          <p className="text-xs text-muted-foreground mt-0.5">{log.ipAddress}</p>
-                        )}
-                      </div>
-                      <span className="text-xs text-muted-foreground flex-shrink-0">
-                        {formatRelative(log.createdAt)}
-                      </span>
-                    </motion.div>
-                  );
-                })}
-              </div>
+              <p className="py-6 text-sm text-muted-foreground">
+                {page
+                  ? "No events remain on this page."
+                  : "No audit events recorded yet."}
+              </p>
             )}
+            <nav
+              aria-label="Audit log pages"
+              className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"
+            >
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={page === 0 || isFetching}
+                onClick={() => showPage(page - 1)}
+              >
+                Newer
+              </Button>
+              <span className="text-sm text-muted-foreground">
+                Page {page + 1}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!hasNext || isError || isFetching}
+                onClick={() => showPage(page + 1)}
+              >
+                Older
+              </Button>
+            </nav>
           </CardContent>
         </Card>
       </div>

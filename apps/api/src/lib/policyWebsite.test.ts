@@ -20,3 +20,15 @@ describe("normalizePolicyWebsiteUrl", () => {
     });
   });
 });
+
+it.each([
+  "https://me:password@example.com",
+  "owner@example.com",
+  "https://example.\ncom",
+  "https://.example.com",
+  "https://example..com",
+  "ftp://example.com",
+  "https://example.com/" + "a".repeat(2048),
+])("rejects credentials and malformed or oversized addresses", (url) => {
+  expect(normalizePolicyWebsiteUrl(url).ok).toBe(false);
+});

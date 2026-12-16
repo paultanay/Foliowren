@@ -25,10 +25,10 @@ export type WebsiteScanFrequency = typeof WebsiteScanFrequency[keyof typeof Webs
 
 
 export const WebsiteScanFrequency = {
+  hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
   monthly: 'monthly',
-  null: 'null',
 } as const;
 
 export interface Website {
@@ -58,6 +58,7 @@ export type WebsiteInputScanFrequency = typeof WebsiteInputScanFrequency[keyof t
 
 
 export const WebsiteInputScanFrequency = {
+  hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
   monthly: 'monthly',
@@ -82,6 +83,7 @@ export type WebsiteUpdateScanFrequency = typeof WebsiteUpdateScanFrequency[keyof
 
 
 export const WebsiteUpdateScanFrequency = {
+  hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
   monthly: 'monthly',
@@ -110,6 +112,23 @@ export interface Scan {
   websiteId: number;
   status: ScanStatus;
   scanTypes: string[];
+  /**
+     * All applicable categories were checked. Unknown for legacy results.
+     * @nullable
+     */
+  isFull?: boolean | null;
+  /** @nullable */
+  scannerVersion?: string | null;
+  /**
+     * SHA-256 of the target and applied check configuration.
+     * @nullable
+     */
+  scopeHash?: string | null;
+  /**
+     * SHA-256 fingerprint of decoded HTML and checked response headers.
+     * @nullable
+     */
+  documentHash?: string | null;
   /** @nullable */
   riskScore?: number | null;
   /** @nullable */
@@ -132,6 +151,7 @@ export interface Scan {
 }
 
 export interface ScanTriggerInput {
+  /** Omit or use [full] for all applicable checks. Privacy checks depend on profile settings. */
   scanTypes?: string[];
 }
 
@@ -185,6 +205,7 @@ export const MonitoringConfigFrequency = {
   hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
+  monthly: 'monthly',
 } as const;
 
 export interface MonitoringConfig {
@@ -211,6 +232,7 @@ export const MonitoringConfigInputFrequency = {
   hourly: 'hourly',
   daily: 'daily',
   weekly: 'weekly',
+  monthly: 'monthly',
 } as const;
 
 export interface MonitoringConfigInput {
@@ -234,6 +256,7 @@ export const AlertType = {
   security_issue: 'security_issue',
   downtime: 'downtime',
   info: 'info',
+  report_generated: 'report_generated',
 } as const;
 
 export type AlertSeverity = typeof AlertSeverity[keyof typeof AlertSeverity];
@@ -380,15 +403,19 @@ export interface ActivityItem {
 
 export interface TrendPoint {
   date: string;
-  complianceScore: number;
-  riskScore: number;
+  /** @nullable */
+  complianceScore: number | null;
+  /** @nullable */
+  riskScore: number | null;
 }
 
 export interface RiskCategory {
   category: string;
-  score: number;
+  /** @nullable */
+  score: number | null;
   issueCount: number;
-  change: number;
+  /** @nullable */
+  change: number | null;
 }
 
 export type TeamMemberRole = typeof TeamMemberRole[keyof typeof TeamMemberRole];
@@ -408,6 +435,7 @@ export const TeamMemberStatus = {
   active: 'active',
   invited: 'invited',
   suspended: 'suspended',
+  listed: 'listed',
 } as const;
 
 export interface TeamMember {
@@ -582,6 +610,16 @@ export interface OrganizationUpdate {
   timezone?: string;
 }
 
+/**
+ * @nullable
+ */
+export type AuditLogMetadata = {
+  actor?: 'session' | 'api_key';
+  method?: string;
+  path?: string;
+  status?: number;
+} | null;
+
 export interface AuditLog {
   id: number;
   userId: string;
@@ -589,6 +627,8 @@ export interface AuditLog {
   resource: string;
   /** @nullable */
   resourceId?: string | null;
+  /** @nullable */
+  metadata?: AuditLogMetadata;
   /** @nullable */
   ipAddress?: string | null;
   createdAt: string;
@@ -602,3 +642,4 @@ export type ListAuditLogsParams = {
 limit?: number;
 offset?: number;
 };
+

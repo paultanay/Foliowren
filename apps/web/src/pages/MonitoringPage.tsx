@@ -1,6 +1,7 @@
+import { Link } from "wouter";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { useListWebsites, useUpsertMonitoringConfig, getGetMonitoringConfigQueryKey } from "@business-shield/api-client-react";
+import { useListWebsites, getListWebsitesQueryKey, getGetWebsiteQueryKey, useUpsertMonitoringConfig, getGetMonitoringConfigQueryKey } from "@business-shield/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,7 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 
 export function MonitoringPage() {
-  const { data: websites, isLoading } = useListWebsites();
+  const { data: websites, isLoading, isError, refetch } = useListWebsites();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -20,6 +21,8 @@ export function MonitoringPage() {
     mutation: {
       onSuccess: (data, variables) => {
         toast({ title: "Monitoring Updated", description: "Your changes have been saved." });
+        queryClient.invalidateQueries({ queryKey: getListWebsitesQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetWebsiteQueryKey(variables.id) });
         queryClient.invalidateQueries({ queryKey: getGetMonitoringConfigQueryKey(variables.id) });
       },
       onError: (err: any) => {
@@ -35,7 +38,7 @@ export function MonitoringPage() {
     });
   };
 
-  const handleFrequency = (id: number, frequency: "hourly" | "daily" | "weekly") => {
+  const handleFrequency = (id: number, frequency: "hourly" | "daily" | "weekly" | "monthly") => {
     updateConfig.mutate({
       id,
       data: { frequency }
@@ -46,12 +49,12 @@ export function MonitoringPage() {
     <AppLayout>
       <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
         <PageHeader
-          title="Active Monitoring"
-          description="Configure continuous scanning and alert rules for your websites."
+          title="Scan schedules"
+          description="Scheduled scans require an active website and an enabled worker on the server. Review results in Alerts."
         />
 
         <div className="space-y-4">
-          {isLoading ? (
+          {isError ? <p role="alert">Schedules unavailable. <Button onClick={() => void refetch()}>Retry</Button></p> : isLoading ? (
             Array.from({ length: 3 }).map((_, i) => (
               <Card key={i}>
                 <CardContent className="p-6 flex items-center justify-between">
@@ -67,14 +70,17 @@ export function MonitoringPage() {
             websites.map((site) => (
               <Card key={site.id}>
                 <CardContent className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-                  <div className="flex items-start gap-4">
+                  <div className="flex min-w-0 items-start gap-4">
                     <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0 mt-1">
                       <Globe className="h-5 w-5 text-primary" />
                     </div>
-                    <div>
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
                       <h3 className="font-semibold text-lg">{site.name}</h3>
                       <p className="text-sm text-muted-foreground">{site.url}</p>
 
+                      {site.monitoringEnabled && <p className="mt-2 text-sm text-muted-foreground">
+                        {site.status === "paused" ? "Website paused" : site.nextScanAt ? "Scheduled for " + new Date(site.nextScanAt).toLocaleString() : "Awaiting worker"}
+                      </p>}
                       <div className="flex items-center gap-4 mt-4">
                         <div className="flex items-center space-x-2">
                           <Switch
@@ -84,7 +90,7 @@ export function MonitoringPage() {
                             disabled={updateConfig.isPending}
                           />
                           <Label htmlFor={`monitor-${site.id}`} className="text-sm font-medium">
-                            {site.monitoringEnabled ? "Monitoring Active" : "Monitoring Paused"}
+                            {site.monitoringEnabled ? "Schedule requested" : "Manual scans only"}
                           </Label>
                         </div>
                       </div>
@@ -93,25 +99,28 @@ export function MonitoringPage() {
 
                   <div className="flex flex-col sm:flex-row items-center gap-4 border-t md:border-t-0 pt-4 md:pt-0">
                     <div className="space-y-1.5 w-full sm:w-auto">
-                      <Label className="text-xs text-muted-foreground">Scan Frequency</Label>
+                      <Label htmlFor={`frequency-${site.id}`} className="text-xs text-muted-foreground">Scan Frequency</Label>
                       <Select
-                        defaultValue={site.scanFrequency || "weekly"}
+                        value={site.scanFrequency || "weekly"}
                         disabled={!site.monitoringEnabled || updateConfig.isPending}
-                        onValueChange={(val: any) => handleFrequency(site.id, val)}
+                        onValueChange={val => {
+                          if (val === "hourly" || val === "daily" || val === "weekly" || val === "monthly") handleFrequency(site.id, val);
+                        }}
                       >
-                        <SelectTrigger className="w-full sm:w-[140px]">
+                        <SelectTrigger id={`frequency-${site.id}`} className="w-full sm:w-[140px]">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="hourly">Hourly</SelectItem>
                           <SelectItem value="daily">Daily</SelectItem>
                           <SelectItem value="weekly">Weekly</SelectItem>
                           <SelectItem value="monthly">Monthly</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
-                    <a href="/alerts" className="w-full sm:w-auto mt-5">
-                      <Button variant="outline" className="w-full">Configure Alerts</Button>
-                    </a>
+                    <Button variant="outline" asChild className="mt-5 w-full sm:w-auto">
+                      <Link href="/alerts">View alerts</Link>
+                    </Button>
                   </div>
                 </CardContent>
               </Card>
