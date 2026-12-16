@@ -14,6 +14,7 @@ export * from './alertType';
 export * from './apiKey';
 export * from './apiKeyCreated';
 export * from './auditLog';
+export * from './auditLogMetadata';
 export * from './bulkUpdateResult';
 export * from './createApiKeyBody';
 export * from './dashboardSummary';

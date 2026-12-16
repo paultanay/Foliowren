@@ -13,4 +13,5 @@ export const TeamMemberStatus = {
   active: 'active',
   invited: 'invited',
   suspended: 'suspended',
+  listed: 'listed',
 } as const;

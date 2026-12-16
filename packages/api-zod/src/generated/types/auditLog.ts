@@ -5,6 +5,7 @@
  * BusinessShield API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AuditLogMetadata } from './auditLogMetadata';
 
 export interface AuditLog {
   id: number;
@@ -13,6 +14,8 @@ export interface AuditLog {
   resource: string;
   /** @nullable */
   resourceId?: string | null;
+  /** @nullable */
+  metadata?: AuditLogMetadata;
   /** @nullable */
   ipAddress?: string | null;
   createdAt: string;

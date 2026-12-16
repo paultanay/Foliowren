@@ -811,6 +811,76 @@ export function useListFindings<TData = Awaited<ReturnType<typeof listFindings>>
 
 
 
+export const getMarkFindingFixedUrl = (id: number,) => {
+
+
+
+
+  return `/api/findings/${id}/fix`
+}
+
+/**
+ * @summary Record a manual resolution without changing the measured score
+ */
+export const markFindingFixed = async (id: number, options?: RequestInit): Promise<ScanFinding> => {
+
+  return customFetch<ScanFinding>(getMarkFindingFixedUrl(id),
+  {
+    ...options,
+    method: 'PATCH'
+
+
+  }
+);}
+
+
+
+
+export const getMarkFindingFixedMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markFindingFixed>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markFindingFixed>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['markFindingFixed'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markFindingFixed>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  markFindingFixed(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkFindingFixedMutationResult = NonNullable<Awaited<ReturnType<typeof markFindingFixed>>>
+
+    export type MarkFindingFixedMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Record a manual resolution without changing the measured score
+ */
+export const useMarkFindingFixed = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markFindingFixed>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof markFindingFixed>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getMarkFindingFixedMutationOptions(options));
+    }
+
 export const getGetMonitoringConfigUrl = (id: number,) => {
 
 
@@ -1340,7 +1410,7 @@ export const getGenerateReportUrl = (id: number,) => {
 }
 
 /**
- * @summary Generate a compliance report for a scan
+ * @summary Generate a review report for one completed scan
  */
 export const generateReport = async (id: number, options?: RequestInit): Promise<Report> => {
 
@@ -1388,7 +1458,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GenerateReportMutationError = ErrorType<unknown>
 
     /**
- * @summary Generate a compliance report for a scan
+ * @summary Generate a review report for one completed scan
  */
 export const useGenerateReport = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateReport>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -1487,7 +1557,7 @@ export const getGeneratePolicyUrl = () => {
 }
 
 /**
- * @summary Generate a policy document
+ * @summary Generate a policy draft for review
  */
 export const generatePolicy = async (policyGenerateInput: PolicyGenerateInput, options?: RequestInit): Promise<Policy> => {
 
@@ -1536,7 +1606,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GeneratePolicyMutationError = ErrorType<unknown>
 
     /**
- * @summary Generate a policy document
+ * @summary Generate a policy draft for review
  */
 export const useGeneratePolicy = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generatePolicy>>, TError,{data: BodyType<PolicyGenerateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -2097,7 +2167,7 @@ export const getInviteTeamMemberUrl = () => {
 }
 
 /**
- * @summary Invite a team member
+ * @summary Add a roster entry without sending email or granting access
  */
 export const inviteTeamMember = async (teamInviteInput: TeamInviteInput, options?: RequestInit): Promise<TeamMember> => {
 
@@ -2146,7 +2216,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type InviteTeamMemberMutationError = ErrorType<unknown>
 
     /**
- * @summary Invite a team member
+ * @summary Add a roster entry without sending email or granting access
  */
 export const useInviteTeamMember = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof inviteTeamMember>>, TError,{data: BodyType<TeamInviteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}

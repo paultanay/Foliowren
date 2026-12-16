@@ -148,10 +148,8 @@ export const TriggerScanParams = zod.object({
   "id": zod.coerce.number()
 })
 
-export const triggerScanBodyScanTypesDefault = [`accessibility`, `security`, `privacy`, `seo`];
-
 export const TriggerScanBody = zod.object({
-  "scanTypes": zod.array(zod.string()).default(triggerScanBodyScanTypesDefault)
+  "scanTypes": zod.array(zod.string()).optional().describe('Omit or use [full] for all applicable checks. Privacy checks depend on profile settings.')
 })
 
 
@@ -202,6 +200,32 @@ export const ListFindingsResponseItem = zod.object({
   "createdAt": zod.string()
 })
 export const ListFindingsResponse = zod.array(ListFindingsResponseItem)
+
+
+/**
+ * @summary Record a manual resolution without changing the measured score
+ */
+
+
+
+export const MarkFindingFixedParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
+
+export const MarkFindingFixedResponse = zod.object({
+  "id": zod.number(),
+  "scanId": zod.number(),
+  "category": zod.enum(['accessibility', 'ssl', 'security', 'privacy', 'seo', 'performance', 'legal']),
+  "severity": zod.enum(['critical', 'high', 'medium', 'low', 'info']),
+  "title": zod.string(),
+  "description": zod.string(),
+  "recommendation": zod.string().nullish(),
+  "codeSnippet": zod.string().nullish(),
+  "wcagCriteria": zod.string().nullish(),
+  "element": zod.string().nullish(),
+  "isFixed": zod.boolean().optional(),
+  "createdAt": zod.string()
+})
 
 
 /**
@@ -264,7 +288,7 @@ export const ListAlertsResponseItem = zod.object({
   "id": zod.number(),
   "userId": zod.string(),
   "websiteId": zod.number().nullish(),
-  "type": zod.enum(['scan_complete', 'ssl_expiry', 'compliance_drift', 'security_issue', 'downtime', 'info']),
+  "type": zod.enum(['scan_complete', 'ssl_expiry', 'compliance_drift', 'security_issue', 'downtime', 'info', 'report_generated']),
   "severity": zod.enum(['critical', 'high', 'medium', 'low', 'info']),
   "title": zod.string(),
   "message": zod.string(),
@@ -285,7 +309,7 @@ export const MarkAlertReadResponse = zod.object({
   "id": zod.number(),
   "userId": zod.string(),
   "websiteId": zod.number().nullish(),
-  "type": zod.enum(['scan_complete', 'ssl_expiry', 'compliance_drift', 'security_issue', 'downtime', 'info']),
+  "type": zod.enum(['scan_complete', 'ssl_expiry', 'compliance_drift', 'security_issue', 'downtime', 'info', 'report_generated']),
   "severity": zod.enum(['critical', 'high', 'medium', 'low', 'info']),
   "title": zod.string(),
   "message": zod.string(),
@@ -344,7 +368,7 @@ export const GetReportResponse = zod.object({
 
 
 /**
- * @summary Generate a compliance report for a scan
+ * @summary Generate a review report for one completed scan
  */
 export const GenerateReportParams = zod.object({
   "id": zod.coerce.number()
@@ -370,7 +394,7 @@ export const ListPoliciesResponse = zod.array(ListPoliciesResponseItem)
 
 
 /**
- * @summary Generate a policy document
+ * @summary Generate a policy draft for review
  */
 export const GeneratePolicyBody = zod.object({
   "type": zod.enum(['privacy_policy', 'cookie_policy', 'accessibility_statement', 'terms_of_service']),
@@ -451,8 +475,8 @@ export const GetDashboardActivityResponse = zod.array(GetDashboardActivityRespon
  */
 export const GetComplianceTrendResponseItem = zod.object({
   "date": zod.string(),
-  "complianceScore": zod.number(),
-  "riskScore": zod.number()
+  "complianceScore": zod.number().nullable(),
+  "riskScore": zod.number().nullable()
 })
 export const GetComplianceTrendResponse = zod.array(GetComplianceTrendResponseItem)
 
@@ -462,9 +486,9 @@ export const GetComplianceTrendResponse = zod.array(GetComplianceTrendResponseIt
  */
 export const GetRiskBreakdownResponseItem = zod.object({
   "category": zod.string(),
-  "score": zod.number(),
+  "score": zod.number().nullable(),
   "issueCount": zod.number(),
-  "change": zod.number()
+  "change": zod.number().nullable()
 })
 export const GetRiskBreakdownResponse = zod.array(GetRiskBreakdownResponseItem)
 
@@ -478,14 +502,14 @@ export const ListTeamMembersResponseItem = zod.object({
   "email": zod.string(),
   "name": zod.string().nullish(),
   "role": zod.enum(['owner', 'admin', 'member', 'viewer']),
-  "status": zod.enum(['active', 'invited', 'suspended']),
+  "status": zod.enum(['active', 'invited', 'suspended', 'listed']),
   "createdAt": zod.string()
 })
 export const ListTeamMembersResponse = zod.array(ListTeamMembersResponseItem)
 
 
 /**
- * @summary Invite a team member
+ * @summary Add a roster entry without sending email or granting access
  */
 export const InviteTeamMemberBody = zod.object({
   "email": zod.string().email(),
@@ -631,6 +655,12 @@ export const ListAuditLogsResponseItem = zod.object({
   "action": zod.string(),
   "resource": zod.string(),
   "resourceId": zod.string().nullish(),
+  "metadata": zod.object({
+  "actor": zod.enum(['session', 'api_key']).optional(),
+  "method": zod.string().optional(),
+  "path": zod.string().optional(),
+  "status": zod.number().optional()
+}).nullish(),
   "ipAddress": zod.string().nullish(),
   "createdAt": zod.string()
 })

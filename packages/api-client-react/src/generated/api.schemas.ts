@@ -134,6 +134,7 @@ export interface Scan {
 }
 
 export interface ScanTriggerInput {
+  /** Omit or use [full] for all applicable checks. Privacy checks depend on profile settings. */
   scanTypes?: string[];
 }
 
@@ -238,6 +239,7 @@ export const AlertType = {
   security_issue: 'security_issue',
   downtime: 'downtime',
   info: 'info',
+  report_generated: 'report_generated',
 } as const;
 
 export type AlertSeverity = typeof AlertSeverity[keyof typeof AlertSeverity];
@@ -384,15 +386,19 @@ export interface ActivityItem {
 
 export interface TrendPoint {
   date: string;
-  complianceScore: number;
-  riskScore: number;
+  /** @nullable */
+  complianceScore: number | null;
+  /** @nullable */
+  riskScore: number | null;
 }
 
 export interface RiskCategory {
   category: string;
-  score: number;
+  /** @nullable */
+  score: number | null;
   issueCount: number;
-  change: number;
+  /** @nullable */
+  change: number | null;
 }
 
 export type TeamMemberRole = typeof TeamMemberRole[keyof typeof TeamMemberRole];
@@ -412,6 +418,7 @@ export const TeamMemberStatus = {
   active: 'active',
   invited: 'invited',
   suspended: 'suspended',
+  listed: 'listed',
 } as const;
 
 export interface TeamMember {
@@ -586,6 +593,16 @@ export interface OrganizationUpdate {
   timezone?: string;
 }
 
+/**
+ * @nullable
+ */
+export type AuditLogMetadata = {
+  actor?: 'session' | 'api_key';
+  method?: string;
+  path?: string;
+  status?: number;
+} | null;
+
 export interface AuditLog {
   id: number;
   userId: string;
@@ -593,6 +610,8 @@ export interface AuditLog {
   resource: string;
   /** @nullable */
   resourceId?: string | null;
+  /** @nullable */
+  metadata?: AuditLogMetadata;
   /** @nullable */
   ipAddress?: string | null;
   createdAt: string;

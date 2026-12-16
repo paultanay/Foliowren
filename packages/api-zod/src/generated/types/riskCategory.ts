@@ -8,7 +8,9 @@
 
 export interface RiskCategory {
   category: string;
-  score: number;
+  /** @nullable */
+  score: number | null;
   issueCount: number;
-  change: number;
+  /** @nullable */
+  change: number | null;
 }

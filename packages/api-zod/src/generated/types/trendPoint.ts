@@ -8,6 +8,8 @@
 
 export interface TrendPoint {
   date: string;
-  complianceScore: number;
-  riskScore: number;
+  /** @nullable */
+  complianceScore: number | null;
+  /** @nullable */
+  riskScore: number | null;
 }
