@@ -1,6 +1,6 @@
+import { fetchWebsiteDocument, ScanDocumentError } from "../lib/websiteDocument";
 import { Router } from "express";
 import { getAuthContext } from "../lib/auth";
-import { validateScanTargetUrl } from "../lib/scanTarget";
 import { analyzeWebsiteDocument, toInsertScanFindings } from "../lib/websiteScanner";
 import { db, websitesTable, scansTable, scanFindingsTable, alertsTable, organizationsTable } from "@business-shield/db";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -156,12 +156,9 @@ type WebsiteScanJob = {
 
 async function runWebsiteScan(job: WebsiteScanJob) {
   try {
-    const target = await validateScanTargetUrl(job.url);
-    if (!target.ok) throw new Error(target.error);
-
-    const document = await fetchWebsiteDocument(target.url);
+    const document = await fetchWebsiteDocument(job.url);
     const analysis = analyzeWebsiteDocument({
-      url: target.url,
+      url: job.url,
       finalUrl: document.finalUrl,
       status: document.status,
       headers: document.headers,
@@ -219,13 +216,13 @@ async function runWebsiteScan(job: WebsiteScanJob) {
       message: `Risk score: ${analysis.scores.riskScore}/100 | Compliance: ${analysis.scores.complianceScore}/100 | ${insertedFindings.length} findings across ${new Set(insertedFindings.map((finding) => finding.category)).size} categories.`,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown scanner failure";
+    const message = error instanceof ScanDocumentError ? error.message : "Could not save scan results.";
 
     await db
       .update(scansTable)
       .set({
         status: "failed",
-        summary: `Scan failed for ${job.url}: ${message}`,
+        summary: `Scan failed. ${message}`,
         completedAt: new Date(),
       })
       .where(eq(scansTable.id, job.scanId));
@@ -236,35 +233,8 @@ async function runWebsiteScan(job: WebsiteScanJob) {
       type: "info",
       severity: "high",
       title: "Scan Failed",
-      message: `BusinessShield could not scan ${job.url}. ${message}`,
+      message: `BusinessShield could not complete the scan. ${message}`,
     });
-  }
-}
-
-async function fetchWebsiteDocument(url: string) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15_000);
-
-  try {
-    const response = await fetch(url, {
-      redirect: "follow",
-      signal: controller.signal,
-      headers: {
-        accept: "text/html,application/xhtml+xml",
-        "user-agent": "BusinessShieldScanner/0.1 (+https://businessshield.local)",
-      },
-    });
-    const contentType = response.headers.get("content-type") ?? "";
-    const isHtml = contentType.includes("text/html") || contentType.includes("application/xhtml+xml");
-
-    return {
-      finalUrl: response.url || url,
-      status: response.status,
-      headers: response.headers,
-      html: isHtml ? await response.text() : "",
-    };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
