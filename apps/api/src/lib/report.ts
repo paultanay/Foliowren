@@ -16,7 +16,8 @@ function siteLabel(url: string) {
 }
 
 export function buildReport(
-  scan: Pick<Scan, "id" | "completedAt" | "riskScore" | "complianceScore">,
+  scan: Pick<Scan, "id" | "completedAt" | "riskScore" | "complianceScore" |
+    "scanTypes" | "isFull" | "scannerVersion" | "documentHash" | "scopeHash">,
   website: Pick<Website, "name" | "url">,
   findings: Finding[],
 ) {
@@ -25,10 +26,15 @@ export function buildReport(
   const count = findings.length;
   const executiveSummary = [
     `Scan #${scan.id} of ${siteLabel(website.url)}`,
+    scan.isFull == null || !scan.scannerVersion
+      ? "Legacy scan · Exact check coverage unavailable"
+      : `${scan.isFull ? "Full" : "Partial"} scan · ${scan.scanTypes.join(", ")} · Rules v${scan.scannerVersion}`,
     scan.completedAt ? `Completed ${scan.completedAt.toISOString()}` : "Completion date unavailable",
     `${count} finding${count === 1 ? "" : "s"} · ${open.length} open · ${fixed.length} marked fixed at report creation`,
     "Scores reflect the original automated checks on one page. A full assessment requires manual review.",
-  ].join("\n");
+    scan.scopeHash && `Check configuration SHA-256 · ${scan.scopeHash}`,
+    scan.documentHash && `Document SHA-256 · ${scan.documentHash}`,
+  ].filter(Boolean).join("\n");
 
   const sections: string[] = [];
   for (const severity of new Set([...priorities, ...open.map((item) => item.severity)])) {

@@ -4,7 +4,11 @@ import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Request, RequestHandler } from "express";
 
-// Only the identity provider is stubbed. Exercise real HTTP, API keys and Postgres.
+// Stub only identity and outbound page retrieval. Use the real analyzer, API and PostgreSQL.
+vi.mock("./lib/websiteDocument", async (load) => ({
+  ...await load<typeof import("./lib/websiteDocument")>(),
+  fetchWebsiteDocument: vi.fn(),
+}));
 vi.mock("@clerk/express", () => ({
   clerkMiddleware: (): RequestHandler => (_req, _res, next) => next(),
   getAuth: (req: Request) => ({ userId: req.header("x-test-user") ?? null }),
@@ -145,6 +149,49 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP and Postgres", () => {
     await api(path, "PATCH", { monitoringEnabled: false });
     expect((await api(config)).body.enabled).toBe(false);
     expect((await api(config, "PUT", { enabled: true }, other)).status).toBe(404);
+  });
+
+  it("tracks a release from API key to rescan, including the coverage of a zero-finding report", async () => {
+    const { fetchWebsiteDocument } = await import("./lib/websiteDocument");
+    const document = {
+      finalUrl: site.url, status: 200,
+      headers: { "content-security-policy": "default-src 'self'", "strict-transport-security": "max-age=31536000" },
+      html: '<meta name="description" content="A shop"><img src="pack.jpg">',
+    };
+    vi.mocked(fetchWebsiteDocument)
+      .mockResolvedValueOnce(document)
+      .mockResolvedValueOnce({ ...document, html: document.html.replace("img ", 'img alt="Trail pack" ') })
+      .mockResolvedValueOnce(document);
+    const { body: { key } } = await api("/developer/keys", "POST", { name: "Release" }, other);
+    const call = (path: string, method = "GET", data?: unknown) => api(path, method, data, "", key);
+    const created = await call("/websites", "POST", site);
+    expect(created.status).toBe(201);
+    const base = "/websites/" + created.body.id;
+    async function scan(scanTypes: string[]) {
+      const start = await call(base + "/scans", "POST", { scanTypes });
+      expect(start.status).toBe(201);
+      const url = "/scans/" + start.body.id;
+      await expect.poll(async () => (await call(url)).body.status).toBe("completed");
+      return (await call(url)).body;
+    }
+    const first = await scan(["full"]);
+    expect(first).toMatchObject({ findingsCount: 1, isFull: true });
+    const [finding] = (await call("/scans/" + first.id + "/findings")).body;
+    expect(finding.category).toBe("accessibility");
+    expect((await call("/findings/" + finding.id + "/fix", "PATCH")).body.isFixed).toBe(true);
+    expect((await call(base)).body.riskScore).toBeGreaterThan(0);
+    const second = await scan(["full"]);
+    expect(second).toMatchObject({ scopeHash: first.scopeHash, findingsCount: 0, riskScore: 0 });
+    expect(second.documentHash).not.toBe(first.documentHash);
+    expect((await call(base)).body.riskScore).toBe(0);
+    const partial = await scan(["seo"]);
+    expect(partial).toMatchObject({ isFull: false, findingsCount: 0 });
+    const report = await call("/scans/" + partial.id + "/report", "POST");
+    expect(report.status).toBe(201);
+    expect(report.body.executiveSummary).toContain("Partial scan · seo");
+    expect(report.body.executiveSummary).toContain("Rules v" + partial.scannerVersion);
+    expect(report.body.executiveSummary).toContain(partial.documentHash);
+    expect((await api("/reports/" + report.body.id)).status).toBe(404);
   });
 
   it("serves the documented report route for finished scans owned by the caller", async () => {

@@ -3,6 +3,7 @@ import { buildReport } from "./report";
 
 const scan = {
   id: 19,
+  scanTypes: ["full"], isFull: null, scannerVersion: null, scopeHash: null, documentHash: null,
   completedAt: new Date("2023-07-04T11:54:00Z"),
   riskScore: 21,
   complianceScore: 79,
@@ -20,6 +21,7 @@ it("distinguishes the scan date from the generation date and handles absent scor
   );
   expect(executiveSummary).toContain("2023-07-04");
   expect(executiveSummary).toContain("#19");
+  expect(executiveSummary).toContain("Exact check coverage unavailable");
   expect(executiveSummary).toContain(website.url);
   expect(executiveSummary).toMatch(/0 findings|no findings/i);
   expect(executiveSummary + recommendations).not.toMatch(/null|undefined|Priority|CI\/CD/);
