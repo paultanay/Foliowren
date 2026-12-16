@@ -1,282 +1,248 @@
 import { Router } from "express";
+import { and, count, desc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
+import {
+  db,
+  websitesTable,
+  scansTable,
+  alertsTable,
+  scanFindingsTable,
+} from "@business-shield/db";
 import { getAuthContext } from "../lib/auth";
-import { db, websitesTable, scansTable, alertsTable, scanFindingsTable } from "@business-shield/db";
-import { eq, and, desc, count, gte, lt, isNotNull, inArray } from "drizzle-orm";
-import { sql } from "drizzle-orm";
 
 const router = Router();
+
+// Current full scans can omit privacy when the coverage profile has no matching rules.
+// Older builds stored ["full"] or a longer list that also included SSL and performance.
+function latestScans(userId: string, range?: { start: Date; end: Date }) {
+  const day = sql<string>`to_char(${scansTable.completedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+  const keys = range ? [scansTable.websiteId, day] : [scansTable.websiteId];
+  return db
+    .selectDistinctOn(keys, {
+      id: scansTable.id,
+      day: day.as("day"),
+      completedAt: scansTable.completedAt,
+      riskScore: scansTable.riskScore,
+      complianceScore: scansTable.complianceScore,
+    })
+    .from(scansTable)
+    .innerJoin(websitesTable, eq(scansTable.websiteId, websitesTable.id))
+    .where(
+      and(
+        eq(websitesTable.userId, userId),
+        eq(scansTable.status, "completed"),
+        isNotNull(scansTable.completedAt),
+        sql`(${scansTable.scanTypes}::jsonb = '["full"]'::jsonb OR
+            ${scansTable.scanTypes}::jsonb @> '["accessibility","security","seo"]'::jsonb)`,
+        range && gte(scansTable.completedAt, range.start),
+        range && lt(scansTable.completedAt, range.end),
+      ),
+    )
+    .orderBy(...keys, desc(scansTable.completedAt), desc(scansTable.id))
+    .as("latest");
+}
+
+function openFindings(userId: string) {
+  const latest = latestScans(userId);
+  return db
+    .select({
+      severity: scanFindingsTable.severity,
+      category: scanFindingsTable.category,
+    })
+    .from(scanFindingsTable)
+    .innerJoin(latest, eq(scanFindingsTable.scanId, latest.id))
+    .where(eq(scanFindingsTable.isFixed, false))
+    .as("open_findings");
+}
 
 router.get("/summary", async (req, res) => {
   const { userId } = getAuthContext(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-  const websites = await db
-    .select()
-    .from(websitesTable)
-    .where(eq(websitesTable.userId, userId));
+  const latest = latestScans(userId);
+  const open = openFindings(userId);
+  const [[sites], [scans], [scores], [alerts], [critical]] = await Promise.all([
+    db
+      .select({
+        totalWebsites: count(),
+        activeWebsites: sql<number>`count(*) filter (where ${websitesTable.status} = 'active')::int`,
+      })
+      .from(websitesTable)
+      .where(eq(websitesTable.userId, userId)),
+    db
+      .select({ totalScans: count() })
+      .from(scansTable)
+      .innerJoin(websitesTable, eq(scansTable.websiteId, websitesTable.id))
+      .where(eq(websitesTable.userId, userId)),
+    db
+      .select({
+        avgRiskScore: sql<number | null>`round(avg(${latest.riskScore}))::int`,
+        avgComplianceScore: sql<
+          number | null
+        >`round(avg(${latest.complianceScore}))::int`,
+        websitesAtRisk: sql<number>`count(*) filter (where ${latest.riskScore} > 60)::int`,
+        lastScanAt: sql`max(${latest.completedAt})`.mapWith(
+          scansTable.completedAt,
+        ),
+      })
+      .from(latest),
+    db
+      .select({ unreadAlerts: count() })
+      .from(alertsTable)
+      .where(
+        and(eq(alertsTable.userId, userId), eq(alertsTable.isRead, false)),
+      ),
+    db
+      .select({ criticalIssues: count() })
+      .from(open)
+      .where(eq(open.severity, "critical")),
+  ]);
 
-  const totalWebsites = websites.length;
-  const activeWebsites = websites.filter(w => w.status === "active").length;
-
-  const scansResult = await db
-    .select({ count: count() })
-    .from(scansTable)
-    .where(sql`${scansTable.websiteId} IN (SELECT id FROM websites WHERE user_id = ${userId})`);
-
-  const totalScans = Number(scansResult[0]?.count ?? 0);
-
-  const riskScores = websites.map(w => w.riskScore).filter(Boolean) as number[];
-  const complianceScores = websites.map(w => w.complianceScore).filter(Boolean) as number[];
-  const avgRiskScore = riskScores.length > 0 ? Math.round(riskScores.reduce((a, b) => a + b, 0) / riskScores.length) : null;
-  const avgComplianceScore = complianceScores.length > 0 ? Math.round(complianceScores.reduce((a, b) => a + b, 0) / complianceScores.length) : null;
-
-  const unreadAlertsResult = await db
-    .select({ count: count() })
-    .from(alertsTable)
-    .where(and(eq(alertsTable.userId, userId), eq(alertsTable.isRead, false)));
-  const unreadAlerts = Number(unreadAlertsResult[0]?.count ?? 0);
-
-  const criticalAlertsResult = await db
-    .select({ count: count() })
-    .from(alertsTable)
-    .where(and(eq(alertsTable.userId, userId), eq(alertsTable.severity, "critical"), eq(alertsTable.isRead, false)));
-  const criticalIssues = Number(criticalAlertsResult[0]?.count ?? 0);
-
-  const websitesAtRisk = websites.filter(w => (w.riskScore ?? 0) > 60).length;
-
-  const lastScannedWebsite = websites
-    .filter(w => w.lastScannedAt)
-    .sort((a, b) => new Date(b.lastScannedAt!).getTime() - new Date(a.lastScannedAt!).getTime())[0];
-
-  return res.json({
-    totalWebsites,
-    activeWebsites,
-    totalScans,
-    avgRiskScore,
-    avgComplianceScore,
-    unreadAlerts,
-    criticalIssues,
-    websitesAtRisk,
-    lastScanAt: lastScannedWebsite?.lastScannedAt ?? null,
-  });
+  return res.json({ ...sites, ...scans, ...scores, ...alerts, ...critical });
 });
+
+const activityTypes = new Set([
+  "scan_complete",
+  "report_generated",
+  "website_added",
+  "policy_generated",
+]);
 
 router.get("/activity", async (req, res) => {
   const { userId } = getAuthContext(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-  const limit = Math.min(parseInt(req.query.limit as string) || 20, 50);
-
+  const limit = Math.max(
+    1,
+    Math.min(parseInt(req.query.limit as string) || 20, 50),
+  );
   const alerts = await db
-    .select()
+    .select({
+      id: alertsTable.id,
+      type: alertsTable.type,
+      title: alertsTable.title,
+      description: alertsTable.message,
+      websiteId: websitesTable.id,
+      websiteName: websitesTable.name,
+      severity: alertsTable.severity,
+      createdAt: alertsTable.createdAt,
+    })
     .from(alertsTable)
+    .leftJoin(
+      websitesTable,
+      and(
+        eq(alertsTable.websiteId, websitesTable.id),
+        eq(websitesTable.userId, userId),
+      ),
+    )
     .where(eq(alertsTable.userId, userId))
-    .orderBy(desc(alertsTable.createdAt))
+    .orderBy(desc(alertsTable.createdAt), desc(alertsTable.id))
     .limit(limit);
 
-  const websiteIds = [...new Set(alerts.map(a => a.websiteId).filter(Boolean))] as number[];
-  const websiteMap: Record<number, string> = {};
-  if (websiteIds.length > 0) {
-    const sites = await db
-      .select({ id: websitesTable.id, name: websitesTable.name })
-      .from(websitesTable)
-      .where(sql`${websitesTable.id} = ANY(ARRAY[${sql.join(websiteIds.map(id => sql`${id}`), sql`, `)}]::int[])`);
-    for (const s of sites) websiteMap[s.id] = s.name;
-  }
-
-  const activity = alerts.map(alert => ({
-    id: alert.id,
-    type: alert.type as "scan_complete" | "alert_created" | "report_generated" | "website_added" | "policy_generated",
-    title: alert.title,
-    description: alert.message,
-    websiteId: alert.websiteId,
-    websiteName: alert.websiteId ? (websiteMap[alert.websiteId] ?? null) : null,
-    severity: alert.severity,
-    createdAt: alert.createdAt,
-  }));
-
-  return res.json(activity);
+  return res.json(
+    alerts.map((alert) => ({
+      ...alert,
+      type: activityTypes.has(alert.type) ? alert.type : "alert_created",
+    })),
+  );
 });
 
 router.get("/compliance-trend", async (req, res) => {
   const { userId } = getAuthContext(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-  // Build 7-day date range
-  const days: { date: string; start: Date; end: Date }[] = [];
-  for (let i = 6; i >= 0; i--) {
-    const start = new Date();
-    start.setDate(start.getDate() - i);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
-    days.push({ date: start.toISOString().split("T")[0], start, end });
-  }
-
-  const sevenDaysAgo = days[0].start;
-
-  // Get user's websites
-  const websites = await db
-    .select({ id: websitesTable.id })
-    .from(websitesTable)
-    .where(eq(websitesTable.userId, userId));
-
-  const websiteIds = websites.map(w => w.id);
-
-  if (websiteIds.length === 0) {
-    return res.json(days.map(d => ({ date: d.date, complianceScore: null, riskScore: null })));
-  }
-
-  // Get all completed scans in the last 7 days
-  const recentScans = await db
-    .select({
-      completedAt: scansTable.completedAt,
-      complianceScore: scansTable.complianceScore,
-      riskScore: scansTable.riskScore,
-    })
-    .from(scansTable)
-    .where(
-      and(
-        inArray(scansTable.websiteId, websiteIds),
-        eq(scansTable.status, "completed"),
-        gte(scansTable.completedAt, sevenDaysAgo),
-        isNotNull(scansTable.completedAt),
-      )
-    );
-
-  // Group by date string
-  const byDate: Record<string, { compliance: number[]; risk: number[] }> = {};
-  for (const scan of recentScans) {
-    const dateStr = scan.completedAt!.toISOString().split("T")[0];
-    if (!byDate[dateStr]) byDate[dateStr] = { compliance: [], risk: [] };
-    if (scan.complianceScore != null) byDate[dateStr].compliance.push(scan.complianceScore);
-    if (scan.riskScore != null) byDate[dateStr].risk.push(scan.riskScore);
-  }
-
-  // If no scans at all in range, fall back to current website scores
-  const hasAnyScanData = recentScans.length > 0;
-  let lastKnownCompliance: number | null = null;
-  let lastKnownRisk: number | null = null;
-
-  if (!hasAnyScanData) {
-    // Use the most recent scan overall as baseline
-    const latestScans = await db
-      .select({ complianceScore: scansTable.complianceScore, riskScore: scansTable.riskScore })
-      .from(scansTable)
-      .where(and(inArray(scansTable.websiteId, websiteIds), eq(scansTable.status, "completed")))
-      .orderBy(desc(scansTable.completedAt))
-      .limit(1);
-
-    if (latestScans[0]) {
-      lastKnownCompliance = latestScans[0].complianceScore;
-      lastKnownRisk = latestScans[0].riskScore;
-    }
-  }
-
-  const trend = days.map(d => {
-    const entry = byDate[d.date];
-    if (entry && entry.compliance.length > 0) {
-      const avg = (arr: number[]) => Math.round(arr.reduce((a, b) => a + b, 0) / arr.length);
-      const complianceScore = avg(entry.compliance);
-      const riskScore = entry.risk.length > 0 ? avg(entry.risk) : null;
-      lastKnownCompliance = complianceScore;
-      lastKnownRisk = riskScore;
-      return { date: d.date, complianceScore, riskScore };
-    }
-    // Carry forward last known value
-    return {
-      date: d.date,
-      complianceScore: lastKnownCompliance,
-      riskScore: lastKnownRisk,
-    };
+  const dayMs = 86_400_000;
+  const start = new Date();
+  start.setUTCHours(0, 0, 0, 0);
+  start.setUTCDate(start.getUTCDate() - 6);
+  const latest = latestScans(userId, {
+    start,
+    end: new Date(start.getTime() + 7 * dayMs),
   });
 
-  return res.json(trend);
+  const points = await db
+    .select({
+      date: latest.day,
+      complianceScore: sql<
+        number | null
+      >`round(avg(${latest.complianceScore}))::int`,
+      riskScore: sql<number | null>`round(avg(${latest.riskScore}))::int`,
+    })
+    .from(latest)
+    .groupBy(latest.day);
+
+  return res.json(
+    Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(start.getTime() + index * dayMs)
+        .toISOString()
+        .slice(0, 10);
+      return (
+        points.find((point) => point.date === date) ?? {
+          date,
+          complianceScore: null,
+          riskScore: null,
+        }
+      );
+    }),
+  );
 });
+
+const categoryLabels: Record<string, string> = {
+  accessibility: "Accessibility",
+  security: "Security",
+  privacy: "Privacy",
+  gdpr: "Privacy",
+  ssl: "SSL/TLS",
+  seo: "SEO",
+  performance: "Performance",
+  legal: "Legal",
+  hipaa: "Healthcare",
+  pci: "Payment security",
+};
+const penalties: Record<string, number> = {
+  critical: 30,
+  high: 15,
+  medium: 7,
+  low: 3,
+  info: 0,
+};
 
 router.get("/risk-breakdown", async (req, res) => {
   const { userId } = getAuthContext(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-  const websites = await db
-    .select({ id: websitesTable.id })
-    .from(websitesTable)
-    .where(eq(websitesTable.userId, userId));
-
-  const websiteIds = websites.map(w => w.id);
-
-  const CATEGORY_LABELS: Record<string, string> = {
-    accessibility: "Accessibility",
-    security: "Security",
-    privacy: "Privacy",
-    ssl: "SSL/TLS",
-    seo: "SEO Trust",
-    performance: "Performance",
-    legal: "Legal",
-    gdpr: "Privacy",
-    hipaa: "Healthcare Compliance",
-    pci: "Payment Security",
-  };
-
-  const ALL_CATEGORIES = ["Accessibility", "Security", "Privacy", "SSL/TLS", "SEO Trust", "Performance", "Legal"];
-
-  if (websiteIds.length === 0) {
-    return res.json(ALL_CATEGORIES.map(cat => ({ category: cat, score: null, issueCount: 0, change: 0 })));
-  }
-
-  // Get all findings from all completed scans for user's websites
-  const findings = await db
+  const open = openFindings(userId);
+  const groups = await db
     .select({
-      category: scanFindingsTable.category,
-      severity: scanFindingsTable.severity,
+      category: open.category,
+      severity: open.severity,
+      issues: count(),
     })
-    .from(scanFindingsTable)
-    .innerJoin(scansTable, eq(scanFindingsTable.scanId, scansTable.id))
-    .where(
-      and(
-        inArray(scansTable.websiteId, websiteIds),
-        eq(scansTable.status, "completed"),
-      )
-    );
+    .from(open)
+    .groupBy(open.category, open.severity);
 
-  if (findings.length === 0) {
-    return res.json(ALL_CATEGORIES.map(cat => ({ category: cat, score: null, issueCount: 0, change: 0 })));
-  }
-
-  const SEVERITY_PENALTY: Record<string, number> = {
-    critical: 30,
-    high: 15,
-    medium: 7,
-    low: 3,
-  };
-
-  // Group findings by normalized category
-  const grouped: Record<string, { issues: number; penalty: number }> = {};
-  for (const f of findings) {
-    const rawCat = f.category?.toLowerCase() ?? "security";
-    const label = CATEGORY_LABELS[rawCat] ?? (rawCat.charAt(0).toUpperCase() + rawCat.slice(1));
-    if (!grouped[label]) grouped[label] = { issues: 0, penalty: 0 };
-    grouped[label].issues++;
-    grouped[label].penalty += SEVERITY_PENALTY[f.severity] ?? 7;
-  }
-
-  // Calculate score (100 = no issues, decreases with findings)
-  const breakdown = ALL_CATEGORIES.map(cat => {
-    const data = grouped[cat];
-    if (!data) {
-      return { category: cat, score: 100, issueCount: 0, change: 0 };
-    }
-    // Score: start at 100, subtract penalties, floor at 0
-    const score = Math.max(0, Math.min(100, 100 - data.penalty));
-    return {
-      category: cat,
-      score,
-      issueCount: data.issues,
-      change: 0,
+  // A missing finding cannot prove that a category was tested. Only score observed groups.
+  const breakdown = new Map<
+    string,
+    { category: string; score: number; issueCount: number; change: null }
+  >();
+  for (const { category, severity, issues } of groups) {
+    const label = categoryLabels[category.toLowerCase()] ?? category;
+    const row = breakdown.get(label) ?? {
+      category: label,
+      score: 100,
+      issueCount: 0,
+      change: null,
     };
-  });
-
-  return res.json(breakdown);
+    row.issueCount += issues;
+    row.score = Math.max(0, row.score - (penalties[severity] ?? 7) * issues);
+    breakdown.set(label, row);
+  }
+  return res.json(
+    [...breakdown.values()].sort(
+      (a, b) =>
+        b.issueCount - a.issueCount || a.category.localeCompare(b.category),
+    ),
+  );
 });
 
 export default router;
