@@ -112,4 +112,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("scheduled website scans", () =>
     expect(await runDueScan()).toBe(true);
     expect(await db.select().from(scansTable).where(eq(scansTable.websiteId, 1))).toHaveLength(1);
   });
+
+  it("recovers interrupted jobs without waiting for the next scheduled date", async () => {
+    await db.insert(websitesTable).values({ ...site, nextScanAt: new Date(Date.now() + 3600_000) });
+    await db.insert(scansTable).values({ websiteId: 1, status: "running", createdAt: new Date(0) });
+    expect(await runDueScan()).toBe(false);
+    expect(await db.select().from(scansTable)).toMatchObject([{ status: "failed", completedAt: expect.any(Date) }]);
+  });
 });

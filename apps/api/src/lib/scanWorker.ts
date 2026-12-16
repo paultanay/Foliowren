@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lte, notExists, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, lte, notExists, or, sql } from "drizzle-orm";
 import { db, scansTable, websitesTable } from "@business-shield/db";
 import { prepareWebsiteScan, runWebsiteScan, staleScanCutoff } from "./websiteScanJob";
 
@@ -12,6 +12,15 @@ const intervals = {
 // Reserve and reschedule only one site per iteration. A database failure
 // rolls back both writes. A failed fetch keeps the configured cadence.
 export async function runDueScan(): Promise<boolean> {
+  // After a restart, a claimed website may not be due again for a month.
+  // Sweep a bounded batch without waiting for another worker's locks.
+  const abandoned = db.select({ id: scansTable.id }).from(scansTable)
+    .where(and(eq(scansTable.status, "running"), lt(scansTable.createdAt, staleScanCutoff)))
+    .limit(50).for("update", { skipLocked: true });
+  await db.update(scansTable)
+    .set({ status: "failed", summary: "Scan stopped before completion.", completedAt: new Date() })
+    .where(inArray(scansTable.id, abandoned));
+
   const job = await db.transaction(async (tx) => {
     const running = tx.select({ id: scansTable.id }).from(scansTable).where(and(
       eq(scansTable.websiteId, websitesTable.id),
