@@ -18,6 +18,12 @@ pnpm --filter @business-shield/web run dev
 
 Open [the local demo](http://127.0.0.1:18410/demo). Try the four fixes, inspect the response and download the comparison. The demo requires no account, database or external scan.
 
+### Show it offline
+
+Run `pnpm run demo:offline` after installing dependencies. Open `apps/web/dist/BusinessShield-demo.html` directly in a browser. The single file includes the landing page, sample analyzer, artwork and export controls. It contains no workspace or customer records. To verify it with Chromium disconnected from the network, install Playwright’s browser as described below and run `node scripts/smoke.cjs --offline`.
+
+For a two-minute walkthrough, start with four findings. Toggle the image description and privacy link. Inspect the updated sample HTML, download the JSON and explain why a person still needs to judge the quality of the alternative text.
+
 ## Run the workspace with Docker Compose
 
 1. Copy `.env.example` to `.env`. Choose a unique URL-safe database password before creating a volume. Adjust `SHIELD_API_PORT`, `SHIELD_DB_PORT` or `SHIELD_WEB_PORT` if a host port is taken.
