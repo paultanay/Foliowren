@@ -2,7 +2,7 @@
 // the identity module, every API request and clipboard access for this test only.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
-const base = (process.argv[2] ?? "http://127.0.0.1:18410").replace(/\/$/, "");
+const base = (process.argv[2] ?? "http://127.0.0.1:18421").replace(/\/$/, "");
 const createdAt = "2026-01-16T02:14:15.000Z";
 const unavailable = { status: 503, json: { error: "Unavailable" } };
 
@@ -10,12 +10,14 @@ async function checkWidth(page, width) {
   await page.setViewportSize({ width, height: 900 });
   const overflow = await page.locator("main").evaluate((el) => el.scrollWidth - el.clientWidth);
   assert.equal(overflow, 0, `Workspace overflows at ${width}px`);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
 }
 
 async function dashboard(page) {
   const summary = {
     avgComplianceScore: 0,
     totalWebsites: 2,
+    totalScans: 7,
     activeWebsites: 2,
     lastScanAt: createdAt,
     criticalIssues: 1,
@@ -212,6 +214,86 @@ async function audit(page) {
   await page.getByText("Showing 25 of 25", { exact: false }).waitFor();
 }
 
+async function navigation(page) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const heading = (name) => page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
+  const menu = page.getByRole("navigation", { name: "Main" });
+  const search = page.getByRole("combobox", { name: "Search pages" });
+  const selected = (name) => page.getByRole("option", { name, selected: true }).waitFor();
+  const dialog = page.getByRole("dialog");
+
+  await button("Search pages").click();
+  await search.fill("no such route");
+  await page.getByText("No matching pages.").waitFor();
+  await search.fill(" API keys ");
+  await selected("Developer");
+  await search.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await page.locator('button[aria-label="Search pages"]:focus').waitFor();
+  await page.keyboard.press("Control+k");
+  await search.waitFor();
+  assert.equal(await search.inputValue(), "");
+  await search.press("ArrowUp");
+  await selected("Settings");
+  await search.press("ArrowDown");
+  await selected("Dashboard");
+  await search.fill("alerts");
+  await selected("Alerts");
+  await search.press("Enter");
+  await heading("Alerts");
+  await page.getByText("No alerts yet.").waitFor();
+  assert(await button("Mark all as read").isDisabled());
+  await checkWidth(page, 320);
+
+  let contacts = [];
+  await page.route("**/api/team/members", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: contacts });
+    if (route.request().method() !== "POST") return route.fallback();
+    contacts = [{ ...route.request().postDataJSON(), id: 5 }];
+    return route.fulfill({ status: 201, json: contacts[0] });
+  });
+  await page.route("**/api/team/members/5", (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    contacts = [];
+    return route.fulfill({ status: 204 });
+  });
+  await button("Open sidebar").click();
+  await menu.locator('[aria-current="page"][href="/alerts"]').waitFor();
+  await menu.getByRole("link", { name: "Team roster" }).click();
+  await heading("Team roster");
+  await dialog.waitFor({ state: "hidden" });
+  await button("Add contact").click();
+  const email = "contact@example.com";
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Role label").selectOption("viewer");
+  await button("Save contact").click();
+  const remove = button("Remove " + email);
+  await remove.waitFor();
+  assert.deepEqual(contacts, [{ id: 5, email, role: "viewer" }]);
+  await checkWidth(page, 320);
+  await remove.click();
+  await button("Remove contact").click();
+  await page.getByText("Add a contact to start your roster.").waitFor();
+
+  await checkWidth(page, 1366);
+  await button("Account menu").click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await heading("Settings");
+  await page.getByText("Email verified").waitFor();
+  await checkWidth(page, 320);
+  await page.route("**/api/reports", (route) => route.fulfill({ json: [] }));
+  await page.keyboard.press("Meta+k");
+  await search.fill("billing");
+  await page.getByRole("option", { name: "Usage" }).click();
+  await heading("Workspace usage");
+  await page.getByText("7", { exact: true }).waitFor();
+  await checkWidth(page, 320);
+  await checkWidth(page, 1366);
+  await menu.locator('[aria-current="page"][href="/billing"]').waitFor();
+  await menu.getByRole("link", { name: "Dashboard" }).click();
+  await heading("Dashboard");
+}
+
 async function run() {
   const browser = await chromium.launch();
   try {
@@ -228,18 +310,7 @@ async function run() {
         },
       });
     });
-    await page.route("**/@clerk_react.js*", (route) =>
-      route.fulfill({
-        contentType: "text/javascript",
-        body: `
-        export const ClerkProvider=({children})=>children;
-        export const Show=({when,children})=>when==="signed-in"?children:null;
-        export const SignIn=()=>null, SignUp=()=>null;
-        export const useClerk=()=>({addListener:()=>()=>{}});
-        export const useUser=()=>({user:{firstName:"Tester"}});
-      `,
-      }),
-    );
+    await require("./workspace-fixture.cjs")(page);
     await page.route("**/api/**", (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/api/onboarding/status") return route.fulfill({ json: { completed: true } });
@@ -250,8 +321,11 @@ async function run() {
     await dashboard(page);
     await developer(page);
     await audit(page);
+    await navigation(page);
     assert.deepEqual(errors, []);
-    console.log("Passed dashboard, API key and audit log checks with browser fixtures");
+    console.log(
+      "Passed dashboard, API key, audit log, navigation and account checks with browser fixtures",
+    );
   } finally {
     await browser.close();
   }

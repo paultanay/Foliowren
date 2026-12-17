@@ -1,16 +1,10 @@
-import {
-  Accessibility,
-  ArrowDown,
-  ArrowRight,
-  ChevronDown,
-  FileSearch,
-  LockKeyhole,
-  ScanLine,
-  ShieldCheck,
-  TextSearch,
-} from "lucide-react";
+import { Accessibility, ArrowDown, ArrowRight, ChevronDown, FileSearch, LockKeyhole, TextSearch } from "lucide-react";
 import { Link } from "wouter";
+import { Brand } from "@/components/Brand";
+import { DemoLink, PublicHeader } from "@/components/PublicHeader";
 import { SampleFinding } from "@/components/landing/SampleFinding";
+import { Button } from "@/components/ui/button";
+import valley from "@/components/landing/valley.webp";
 import "@/components/landing/landing.css";
 
 const checks = [
@@ -34,7 +28,7 @@ const checks = [
   },
   {
     icon: TextSearch,
-    title: "Search previews",
+    title: "Search descriptions",
     description: "Spot a missing or empty meta description in the page HTML.",
   },
 ];
@@ -64,205 +58,102 @@ const questions = [
     "The automated checks found no issues in the response they examined. You still need to test interactions, review content and confirm how your site handles personal data. A scan cannot establish legal compliance.",
   ],
   [
-    "Does BusinessShield change my site?",
-    "BusinessShield reads the response and suggests fixes. Your team decides what to change and publishes it through your usual process.",
+    "Can Foliowren change my site?",
+    "No. Foliowren reads the response and suggests fixes. Your team decides what to change and publishes it through your usual process.",
   ],
   [
-    "Can I run BusinessShield myself?",
+    "Can I run Foliowren myself?",
     "The project uses the MIT license. Running the full workspace requires a web server, PostgreSQL and Clerk for authentication. Hosting and service costs depend on your setup.",
   ],
 ];
 
-function Brand() {
-  return (
-    <a
-      href="#top"
-      className="flex items-center gap-2 text-xl font-bold tracking-[-0.045em]"
-    >
-      <ShieldCheck
-        size={30}
-        className="fill-teal-100 text-teal-800"
-        strokeWidth={2.3}
-      />
-      BusinessShield
-    </a>
-  );
-}
-
-function DemoLink() {
-  return (
-    <Link className="landing-cta" href="/demo">
-      Explore the demo <ArrowRight size={18} />
-    </Link>
-  );
-}
-
 export function LandingPage({ authEnabled = true }: { authEnabled?: boolean }) {
   return (
-    <div className="landing" id="top">
-      <a className="sr-only focus:not-sr-only" href="#main">
-        Skip to content
-      </a>
-      <header className="border-b border-slate-200">
-        <div className="landing-wrap flex flex-wrap items-center justify-between gap-3 py-4">
-          <Brand />
-          <nav
-            aria-label="Product"
-            className="order-last flex w-full justify-between gap-4 text-sm font-medium sm:justify-center sm:gap-9 lg:order-none lg:w-auto"
-          >
-            <a href="#coverage">Coverage</a>
-            <a href="#workflow">How it works</a>
-            <a href="#faq">FAQ</a>
-          </nav>
-          {authEnabled ? (
-            <nav
-              aria-label="Account"
-              className="flex items-center gap-5 text-sm font-semibold"
-            >
-              <Link href="/sign-in">Sign in</Link>
-              <Link
-                className="landing-cta hidden sm:inline-flex"
-                href="/sign-up"
-              >
-                Create account
-              </Link>
-            </nav>
-          ) : (
-            <Link href="/demo" className="landing-cta inline-flex">
-              <span className="hidden sm:inline">Open demo</span>
-              <span className="sm:hidden">Demo</span>{" "}
-              <ArrowRight className="hidden sm:inline" size={16} />
-            </Link>
-          )}
-        </div>
-      </header>
-
+    <div id="top">
+      <a className="sr-only focus:not-sr-only" href="#main">Skip to content</a>
+      <PublicHeader home>
+        {authEnabled ? (
+          <>
+            <Link href="/sign-in">Sign in</Link>
+            <Button asChild className="max-sm:px-3">
+              <Link href="/sign-up">Sign up<ArrowRight className="max-sm:hidden" /></Link>
+            </Button>
+          </>
+        ) : (
+          <Button asChild><Link href="/demo">Open demo <ArrowRight /></Link></Button>
+        )}
+      </PublicHeader>
       <main id="main">
-        <div className="landing-wrap landing-hero">
+        <div className="public-wrap landing-hero">
           <div>
-            <p className="landing-eyebrow flex items-center gap-2">
-              <ScanLine size={18} /> Open-source website scanner
-            </p>
-            <h1>
-              Website checks <span>you can explain.</span>
-            </h1>
-            <p className="landing-intro">
-              Check a page’s HTML and headers before a client handoff. See what
-              triggered each finding and how to fix it.
+            <p className="eyebrow">Website release checks</p>
+            <h1 className="display-title">Find the issues.<br /><em>Show the fixes.</em></h1>
+            <p className="max-w-[28rem] text-base leading-relaxed text-muted-foreground sm:text-lg">
+              Check a page for accessibility, privacy, security and search issues. Scan it again after a change and share exactly what improved.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-4">
               <DemoLink />
-              <a
-                href="#workflow"
-                className="hidden sm:inline-flex items-center gap-2 text-sm font-semibold"
-              >
-                How it works <ArrowDown size={16} />
+              <a href="#workflow" className="inline-flex items-center gap-2 text-sm font-semibold text-primary">
+                How it works <ArrowDown size={15} />
               </a>
             </div>
-            <p className="mt-4 text-sm text-slate-600">
-              Sample data · No sign-in required
-            </p>
           </div>
-          <SampleFinding />
+          <img className="hero-print" alt="A wren watching over a river valley from a pine branch" src={valley} width="1536" height="1024" fetchPriority="high" />
         </div>
 
-        <section
-          id="coverage"
-          aria-labelledby="coverage-title"
-          className="landing-coverage"
-        >
-          <div className="landing-wrap">
-            <h2 id="coverage-title" className="landing-eyebrow">
-              What a scan checks
-            </h2>
-            <div className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-              {checks.map(({ icon: Icon, title, description }) => (
-                <div key={title}>
-                  <h3 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-                    <Icon className="text-teal-800" size={22} /> {title}
-                  </h3>
-                  <p className="mt-2 text-[0.95rem] leading-6 text-slate-600">
-                    {description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section
-          id="workflow"
-          aria-labelledby="workflow-title"
-          className="landing-wrap landing-split"
-        >
-          <div>
-            <p className="landing-eyebrow">How it works</p>
-            <h2 id="workflow-title">From first scan to follow-up.</h2>
-          </div>
-          <ol className="grid gap-8">
-            {steps.map(([title, description], index) => (
-              <li key={title} className="flex gap-5">
-                <span
-                  aria-hidden="true"
-                  className="mt-0.5 font-mono font-semibold text-teal-800"
-                >
-                  0{index + 1}
-                </span>
-                <div>
-                  <h3 className="text-lg font-semibold tracking-tight">
-                    {title}
-                  </h3>
-                  <p className="mt-1.5 leading-7 text-slate-600">
-                    {description}
-                  </p>
-                </div>
-              </li>
+        <section id="coverage" aria-label="What we check" className="border-y bg-secondary/60">
+          <div className="public-wrap grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-12 lg:py-14">
+            {checks.map(({ icon: Icon, title, description }) => (
+              <div key={title}>
+                <Icon className="mb-4 text-primary" strokeWidth={1.65} size={25} aria-hidden />
+                <h2 className="font-serif text-2xl font-medium tracking-tight">{title}</h2>
+                <p className="mt-1 text-[0.95rem] leading-relaxed text-muted-foreground">{description}</p>
+              </div>
             ))}
-          </ol>
+          </div>
         </section>
 
-        <section
-          id="faq"
-          aria-labelledby="faq-title"
-          className="landing-wrap landing-split border-t border-slate-200"
-        >
+        <section id="workflow" className="public-wrap landing-split">
           <div>
-            <p className="landing-eyebrow">FAQ</p>
-            <h2 id="faq-title">Common questions</h2>
+            <p className="eyebrow">How it works</p>
+            <h2 className="display-title">A record of each change.</h2>
+            <ol className="mt-8 grid gap-6">
+              {steps.map(([title, description], index) => (
+                <li key={title} className="flex gap-5">
+                  <span aria-hidden="true" className="mt-0.5 font-serif text-xl italic text-[#885719]">0{index + 1}</span>
+                  <div>
+                    <h3 className="font-semibold">{title}</h3>
+                    <p className="mt-1 max-w-md leading-relaxed text-muted-foreground">{description}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
-          <div className="-mt-5">
+          <SampleFinding />
+        </section>
+
+        <section id="faq" className="public-wrap landing-split border-t">
+          <div>
+            <p className="eyebrow">FAQ</p>
+            <h2 className="display-title">Common questions</h2>
+          </div>
+          <div className="lg:-mt-5">
             {questions.map(([question, answer]) => (
-              <details
-                key={question}
-                className="group border-b border-slate-200"
-              >
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-5 font-semibold">
-                  {question}{" "}
-                  <ChevronDown
-                    className="shrink-0 group-open:rotate-180"
-                    size={18}
-                  />
+              <details key={question} className="group border-b">
+                <summary className="flex list-none items-center justify-between gap-3 py-5 font-semibold hover:text-primary">
+                  {question}<ChevronDown className="shrink-0 group-open:rotate-180" size={18} />
                 </summary>
-                <p className="pb-5 leading-7 text-slate-600">{answer}</p>
+                <p className="pb-5 leading-7 text-muted-foreground">{answer}</p>
               </details>
             ))}
           </div>
         </section>
-
-        <section className="landing-coverage">
-          <div className="landing-wrap flex flex-wrap items-center justify-between gap-6">
-            <h2 className="text-3xl font-semibold tracking-tight">
-              Try a sample scan review.
-            </h2>
-            <DemoLink />
-          </div>
-        </section>
       </main>
-      <footer className="landing-wrap flex flex-wrap items-center justify-between gap-4 py-8">
-        <Brand />
-        <p className="text-sm text-slate-600">
-          MIT license · Automated checks require human review.
-        </p>
+      <footer className="border-t">
+        <div className="public-wrap flex flex-wrap items-center justify-between gap-5 py-9">
+          <a href="#top"><Brand /></a>
+          <Link href="/demo" className="flex items-center gap-2 text-sm font-semibold text-primary">Try a sample scan <ArrowRight size={16} /></Link>
+        </div>
       </footer>
     </div>
   );

@@ -1,27 +1,36 @@
-import { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { CommandPalette } from "../CommandPalette";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
 
-interface AppLayoutProps {
-  children: ReactNode;
-}
+export function AppLayout({ children }: { children: ReactNode }) {
+  const [searchOpen, setSearchOpen] = useState(false);
 
-export function AppLayout({ children }: AppLayoutProps) {
+  useEffect(() => {
+    function handleShortcut(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== "k"
+      )
+        return;
+      event.preventDefault();
+      if (!event.repeat) setSearchOpen((open) => !open);
+    }
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
+
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      {/* Sidebar for desktop */}
-      <div className="hidden md:flex md:w-64 md:flex-col">
+    <div className="flex h-dvh bg-background">
+      <aside className="hidden w-60 shrink-0 border-r border-sidebar-border lg:block">
         <Sidebar />
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Header onSearch={() => setSearchOpen(true)} />
+        <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
-
-      {/* Main content area */}
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <Header />
-
-        <main className="flex-1 overflow-y-auto">
-          {children}
-        </main>
-      </div>
+      <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   );
 }

@@ -1,15 +1,7 @@
-# Security Policy
+# Security reporting
 
-BusinessShield is open source, but exploitable security issues should be reported responsibly so users have a chance to patch before details are widely shared.
+Report vulnerabilities privately through GitHub Security Advisories. Include the affected version, expected behavior, steps to reproduce with sample data and potential impact. Redact credentials and personal information.
 
-## Reporting
+Use this channel for authentication or authorization flaws, cross-account data exposure, leaked secrets, API key issues, vulnerable dependencies and unsafe scanner behavior.
 
-Use public GitHub issues for normal bugs, documentation issues, feature requests, and non-sensitive security hardening ideas.
-
-Please use GitHub Security Advisories for issues that could expose data, bypass authentication, leak secrets, escalate privileges, or compromise deployments.
-
-## Scope
-
-Security reports may include authentication, authorization, tenant isolation, API key handling, secret exposure, dependency risk, or scanner behavior that could leak private data.
-
-BusinessShield is not legal advice, and legal interpretation disagreements are not treated as security vulnerabilities.
+Use public issues for ordinary bugs, documentation corrections, feature requests and non-sensitive hardening ideas. Disagreements about legal interpretation fall outside security reporting.

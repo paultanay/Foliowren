@@ -3,6 +3,8 @@ import {
   ArrowRight,
   Bell,
   CircleAlert,
+  FileSignature,
+  FileText,
   Globe,
   ScanLine,
 } from "lucide-react";
@@ -15,22 +17,18 @@ import {
 } from "@business-shield/api-client-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 
+const timestamp = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
 function LoadError({ section, retry }: { section: string; retry: () => void }) {
   return (
-    <div
-      role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 text-sm"
-    >
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm">
       Couldn’t load {section}.
       <Button variant="outline" size="sm" onClick={() => retry()}>
         Try again
@@ -41,12 +39,11 @@ function LoadError({ section, retry }: { section: string; retry: () => void }) {
 
 function PortfolioSummary() {
   const { data, isError, refetch } = useGetDashboardSummary();
-  if (isError)
-    return <LoadError section="the portfolio summary" retry={refetch} />;
-  if (!data) return <Skeleton className="h-32" />;
+  if (isError) return <LoadError section="the portfolio summary" retry={refetch} />;
+  if (!data) return <Skeleton className="h-36" />;
   const metrics = [
     {
-      label: "Average scan score",
+      label: "Average score",
       value: data.avgComplianceScore,
       suffix: data.avgComplianceScore != null ? "/ 100" : "",
       icon: ScanLine,
@@ -58,48 +55,44 @@ function PortfolioSummary() {
       icon: Globe,
     },
     {
-      label: "Open critical issues",
+      label: "Critical issues",
       value: data.lastScanAt ? data.criticalIssues : null,
+      urgent: data.lastScanAt && data.criticalIssues > 0,
       icon: CircleAlert,
     },
     { label: "Unread alerts", value: data.unreadAlerts, icon: Bell },
   ];
   return (
-    <section aria-label="Portfolio summary" className="space-y-4">
-      <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {metrics.map(({ label, value, suffix, icon: Icon }) => (
-          <div key={label} className="rounded-xl border bg-card p-3 sm:p-5">
-            <dt className="flex min-h-10 items-center justify-between gap-2 text-sm text-muted-foreground">
-              {label}{" "}
-              <Icon
-                className="hidden shrink-0 sm:block"
-                size={17}
-                aria-hidden="true"
-              />
+    <section aria-label="Portfolio summary" className="space-y-3">
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4">
+        {metrics.map(({ label, value, suffix, icon: Icon, urgent }) => (
+          <div key={label} className="flex flex-col justify-between gap-4 bg-card p-4 xl:p-6">
+            <dt className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+              <Icon className="hidden shrink-0 sm:block" size={17} aria-hidden="true" />
+              {label}
             </dt>
-            <dd className="mt-2 flex flex-wrap items-baseline gap-1.5 text-3xl font-semibold tabular-nums">
-              {value ?? <span className="text-lg">No scan</span>}
+            <dd
+              className={`flex min-h-9 flex-wrap items-baseline gap-1.5 text-3xl font-medium tabular-nums tracking-tight sm:text-4xl ${urgent ? "text-destructive" : "text-primary"}`}
+            >
+              {value ?? <span className="self-center text-lg">No scan</span>}
               {suffix && (
-                <span className="text-sm text-muted-foreground">{suffix}</span>
+                <span className="text-sm font-normal text-muted-foreground">{suffix}</span>
               )}
             </dd>
           </div>
         ))}
       </dl>
-      <p className="text-sm leading-6 text-muted-foreground">
+      <p className="text-sm leading-relaxed text-muted-foreground">
         {data.lastScanAt ? (
           <>
-            Last full scan {new Date(data.lastScanAt).toLocaleString()}. Scores
-            reflect findings at scan time. Marking a finding fixed updates the
-            open count only.
+            Last full scan{" "}
+            <time dateTime={data.lastScanAt}>{timestamp.format(new Date(data.lastScanAt))}</time>.
+            Fixes update open counts immediately. Scores change after a new scan.
           </>
         ) : data.totalWebsites ? (
-          <>
-            Choose a website and run a full scan to see its score and open
-            issues.
-          </>
+          <>Choose a website and run a full scan to see its score and open issues.</>
         ) : (
-          <>Add a website and finish a full scan to see your first result.</>
+          <>Add a website and run a full scan to see your first result.</>
         )}
       </p>
     </section>
@@ -124,38 +117,52 @@ function DailyScores() {
     );
   }
   return (
-    <ol className="grid grid-cols-7 gap-1 text-center text-sm tabular-nums">
-      {data.map(({ date, complianceScore }) => (
-        <li key={date} className="flex flex-col items-center gap-2">
-          <time
-            dateTime={date}
-            className="order-last text-xs text-muted-foreground"
-          >
-            <span className="sr-only">{date}</span>
-            <span aria-hidden="true">{dayLabel.format(new Date(date))}</span>
-          </time>
-          <span>
-            {complianceScore ?? (
-              <>
-                <span aria-hidden="true">—</span>
-                <span className="sr-only">No score</span>
-              </>
-            )}
+    <div className="relative ml-7 mt-6 mb-12 h-36 text-xs tabular-nums">
+      {[0, 50, 100].map((value) => (
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 border-t border-dashed"
+          key={value}
+          style={{ bottom: value + "%" }}
+        >
+          <span className="absolute right-full -translate-y-1/2 pr-2 text-muted-foreground">
+            {value}
           </span>
-          <div
-            aria-hidden="true"
-            className="flex h-32 w-2/3 max-w-10 items-end overflow-hidden rounded-md bg-muted"
-          >
-            {complianceScore != null && (
-              <div
-                className="w-full rounded-md bg-teal-400"
-                style={{ height: `${complianceScore}%` }}
-              />
-            )}
-          </div>
-        </li>
+        </div>
       ))}
-    </ol>
+      <ol className="absolute inset-0 grid grid-cols-7">
+        {data.map(({ date, complianceScore }) => (
+          <li key={date} className="relative flex flex-col items-center justify-end">
+            {complianceScore != null ? (
+              <>
+                <span className="mb-1 font-semibold">{complianceScore}</span>
+                <div
+                  aria-hidden="true"
+                  className="w-3/5 max-w-10 shrink-0 rounded-t bg-primary"
+                  style={{ height: `${complianceScore}%` }}
+                />
+              </>
+            ) : (
+              <span className="mb-1 text-muted-foreground">
+                <span aria-hidden="true">N/A</span>
+                <span className="sr-only">No score</span>
+              </span>
+            )}
+            <time
+              dateTime={date}
+              className="absolute top-full mt-2 w-full text-center text-muted-foreground"
+            >
+              <span className="sr-only">{date}</span>
+              <span aria-hidden="true" className="max-sm:flex max-sm:flex-col">
+                {dayLabel.formatToParts(new Date(date)).map(({ type, value }) => (
+                  <span key={type}>{value}</span>
+                ))}
+              </span>
+            </time>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -172,55 +179,72 @@ function OpenFindings() {
           : "Findings appear here after a full scan."}
       </p>
     );
+  const total = data.reduce((count, item) => count + item.issueCount, 0);
   return (
-    <dl className="divide-y">
+    <dl className="space-y-4">
       {data.map((item) => (
-        <div
-          key={item.category}
-          className="flex items-center justify-between gap-3 py-3 text-sm"
-        >
-          <dt>{item.category}</dt>
+        <div key={item.category} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+          <dt className="flex-1 [overflow-wrap:anywhere]">{item.category}</dt>
           <dd className="font-semibold tabular-nums">{item.issueCount}</dd>
+          <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary/70"
+              style={{ width: `${(100 * item.issueCount) / total}%` }}
+            />
+          </div>
         </div>
       ))}
+      <div className="flex items-center justify-between border-t pt-4 font-semibold">
+        <dt>Total open</dt>
+        <dd className="tabular-nums">{total}</dd>
+      </div>
     </dl>
   );
 }
+
+const activityIcons = {
+  scan_complete: ScanLine,
+  website_added: Globe,
+  report_generated: FileText,
+  policy_generated: FileSignature,
+  alert_created: Bell,
+};
 
 function RecentActivity() {
   const { data, isError, refetch } = useGetDashboardActivity({ limit: 5 });
   if (isError) return <LoadError section="recent activity" retry={refetch} />;
   if (!data) return <Skeleton className="h-32" />;
-  if (!data.length)
-    return <p className="text-sm text-muted-foreground">No recent activity.</p>;
+  if (!data.length) return <p className="text-sm text-muted-foreground">No recent activity.</p>;
   return (
     <ol className="divide-y">
-      {data.map((item) => (
-        <li key={item.id} className="flex gap-4 py-4 first:pt-0 last:pb-0">
-          <Activity
-            aria-hidden="true"
-            className="mt-1 shrink-0 text-muted-foreground"
-            size={16}
-          />
-          <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
-            <h3 className="font-medium">{item.title}</h3>
-            <p className="mt-1 text-muted-foreground">{item.description}</p>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {item.websiteId && item.websiteName && (
-                <Link
-                  className="mr-3 underline underline-offset-2"
-                  href={`/websites/${item.websiteId}`}
-                >
-                  {item.websiteName}
-                </Link>
-              )}
-              <time dateTime={item.createdAt}>
-                {new Date(item.createdAt).toLocaleString()}
+      {data.map((item) => {
+        const Icon = activityIcons[item.type] ?? Activity;
+        return (
+          <li key={item.id} className="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
+            <Icon aria-hidden="true" className="mt-0.5 shrink-0 text-primary" size={17} />
+            <div className="flex min-w-0 flex-1 flex-col gap-2 text-sm sm:flex-row sm:justify-between">
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <h3 className="font-semibold">{item.title}</h3>
+                <p className="mt-1 text-muted-foreground">{item.description}</p>
+                {item.websiteId && item.websiteName && (
+                  <Link
+                    className="mt-2 inline-block text-primary underline underline-offset-2"
+                    href={`/websites/${item.websiteId}`}
+                  >
+                    {item.websiteName}
+                  </Link>
+                )}
+              </div>
+              <time
+                dateTime={item.createdAt}
+                className="shrink-0 text-xs leading-5 text-muted-foreground"
+              >
+                {timestamp.format(new Date(item.createdAt))}
               </time>
-            </p>
-          </div>
-        </li>
-      ))}
+            </div>
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -228,10 +252,10 @@ function RecentActivity() {
 export function DashboardPage() {
   return (
     <AppLayout>
-      <div className="mx-auto max-w-7xl space-y-6 p-4 md:p-8">
+      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
         <PageHeader
           title="Dashboard"
-          description="Scores and open issues use each website’s latest completed full scan."
+          description="Scores and open issues from each website’s latest full scan."
           actions={
             <Button asChild>
               <Link href="/websites">
@@ -241,30 +265,26 @@ export function DashboardPage() {
           }
         />
         <PortfolioSummary />
-        <div className="grid gap-6 lg:grid-cols-5">
-          <Card className="lg:col-span-3">
+        <div className="grid gap-6 md:grid-cols-5">
+          <Card className="md:col-span-3">
             <CardHeader>
-              <CardTitle>
+              <CardTitle className="font-serif text-2xl font-medium">
                 <h2>Daily scan scores</h2>
               </CardTitle>
               <CardDescription>
-                Each UTC day averages one result per website, using its final
-                full scan that day. A dash means no score.
+                Average of each site’s last full scan per day (UTC).
               </CardDescription>
             </CardHeader>
             <CardContent className="px-3 sm:px-6">
               <DailyScores />
             </CardContent>
           </Card>
-          <Card className="lg:col-span-2">
+          <Card className="md:col-span-2">
             <CardHeader>
-              <CardTitle>
+              <CardTitle className="font-serif text-2xl font-medium">
                 <h2>Open findings</h2>
               </CardTitle>
-              <CardDescription>
-                Only categories with open issues appear. Reading an alert leaves
-                its findings open.
-              </CardDescription>
+              <CardDescription>Unresolved issues by category.</CardDescription>
             </CardHeader>
             <CardContent>
               <OpenFindings />
@@ -272,10 +292,16 @@ export function DashboardPage() {
           </Card>
         </div>
         <Card>
-          <CardHeader>
-            <CardTitle>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+            <CardTitle className="font-serif text-2xl font-medium">
               <h2>Recent activity</h2>
             </CardTitle>
+            <Link
+              href="/alerts"
+              className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
+            >
+              View alerts <ArrowRight size={15} />
+            </Link>
           </CardHeader>
           <CardContent>
             <RecentActivity />

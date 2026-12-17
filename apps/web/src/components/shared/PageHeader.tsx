@@ -9,11 +9,11 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, description, children, actions }: PageHeaderProps) {
   return (
-    <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0 [overflow-wrap:anywhere]">
-        <h1 className="text-3xl font-bold tracking-tight text-foreground">{title}</h1>
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="min-w-0 flex-[1_1_20rem] [overflow-wrap:anywhere]">
+        <h1 className="font-serif text-4xl leading-tight font-medium tracking-tight text-foreground sm:text-[2.6rem]">{title}</h1>
         {description && (
-          <p className="mt-1 text-base text-muted-foreground">{description}</p>
+          <p className="max-w-2xl text-[0.94rem] leading-relaxed text-muted-foreground">{description}</p>
         )}
       </div>
       {(actions || children) && (

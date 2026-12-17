@@ -1,0 +1,67 @@
+.auth-panel {
+  display: grid;
+  width: min(100%, 31rem);
+  overflow: hidden;
+  background: white;
+  border: 1px solid hsl(var(--border));
+  border-radius: 1rem;
+  box-shadow: 0 10px 36px #2b32190a;
+}
+
+.auth-art {
+  position: relative;
+  min-height: clamp(6.25rem, 28vw, 10rem);
+}
+
+.auth-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 68% 51%;
+}
+
+.auth-form {
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  padding: clamp(0.25rem, 2vw, 1.5rem);
+}
+
+.auth-form :is(.cl-rootBox, .cl-cardBox, .cl-card) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  background: white;
+  box-shadow: none;
+  border: 0;
+}
+
+.auth-form .cl-headerTitle {
+  font-family: var(--app-font-serif);
+  font-size: clamp(1.95rem, 3vw, 2.6rem);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  color: hsl(var(--primary));
+}
+.auth-form .cl-headerSubtitle { font-size: 0.95rem; line-height: 1.5; }
+.auth-form .cl-footer { background: white; }
+.auth-form :is(.cl-socialButtonsBlockButton, .cl-formFieldInput, .cl-formButtonPrimary) {
+  min-height: 2.75rem;
+  font-size: 0.94rem;
+}
+.auth-form .cl-socialButtonsBlockButtonText { color: hsl(var(--foreground)); }
+.auth-form .cl-formButtonPrimary {
+  background: hsl(var(--primary));
+  color: white;
+  box-shadow: none;
+}
+.auth-form .cl-formButtonPrimary:hover { background: #123b29; }
+.auth-form .cl-card { padding: 2rem clamp(1.1rem, 4vw, 2.7rem); }
+
+@media (min-width: 900px) {
+  .auth-panel { width: min(100%, 66rem); grid-template-columns: 1fr 1fr; min-height: 36rem; }
+  .auth-form { padding: 1.25rem; }
+}

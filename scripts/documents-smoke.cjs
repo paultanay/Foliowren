@@ -14,16 +14,7 @@ async function run() {
     await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", {
       value: { writeText: async () => { throw new Error("Clipboard access denied"); } },
     }));
-    await page.route("**/@clerk_react.js*", route => route.fulfill({
-      contentType: "text/javascript",
-      body: `
-        export const ClerkProvider=({children})=>children;
-        export const Show=({when,children})=>when==="signed-in"?children:null;
-        export const SignIn=()=>null, SignUp=()=>null;
-        export const useClerk=()=>({addListener:()=>()=>{}});
-        export const useUser=()=>({user:{firstName:"Tester"}});
-      `,
-    }));
+    await require("./workspace-fixture.cjs")(page);
 
     const createdAt = "2026-01-01T00:00:00.000Z";
     const site = { id: 3, name: "Shop", url: "https://example.com/" + "a".repeat(100) };
@@ -99,8 +90,8 @@ async function run() {
     }
 
     await openAfterRetry("/policies");
-    await main.getByText("No policies generated yet").waitFor();
-    await button("Generate Policy").click();
+    await main.getByText("No policy drafts yet").waitFor();
+    await button("Generate policy").click();
     await dialog.getByRole("combobox").click();
     await fitsMobile(page.getByRole("listbox"));
     await page.getByRole("option", { name: /Shop/ }).click();
@@ -121,21 +112,21 @@ async function run() {
     assert(draft.includes("&lt;em&gt;Company&lt;/em&gt;"));
     assert(!draft.includes("<em>Company</em>"));
     assert(draft.includes("John &amp;amp; Co. &lt;label&gt;"));
-    await button("Copy Text").click();
+    await button("Copy text").click();
     await page.getByText("Could not copy text", { exact: true }).first().waitFor();
     await button("Delete draft").click();
     await button("Cancel").click();
     assert(!deleted);
     await button("Delete draft").click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete draft" }).click();
-    await main.getByText("No policies generated yet").waitFor();
+    await main.getByText("No policy drafts yet").waitFor();
     assert(deleted);
 
     await openAfterRetry("/reports");
     await main.getByText("Previous report").waitFor();
     assert.match(await main.innerText(), /Generating\s+0\s+Failed\s+1/);
     assert(await button("View").isDisabled());
-    await button("Generate Report").click();
+    await button("Generate report").click();
     await dialog.getByRole("combobox", { name: "Website" }).click();
     await fitsMobile(page.getByRole("listbox"));
     await page.getByRole("option", { name: /Shop/ }).click();
@@ -144,7 +135,7 @@ async function run() {
     await page.getByRole("option", { name: /Scan #11/ }).waitFor();
     assert.equal(await page.getByRole("option").count(), 1);
     await page.getByRole("option", { name: /Scan #11/ }).click();
-    await dialog.getByRole("button", { name: "Generate Report" }).click();
+    await dialog.getByRole("button", { name: "Generate report" }).click();
     await dialog.getByText("Review required").waitFor();
     await fitsMobile(dialog.getByText("Document SHA-256"));
     await dialog.getByText("Check score 0/100").waitFor();

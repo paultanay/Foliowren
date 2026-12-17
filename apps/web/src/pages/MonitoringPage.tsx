@@ -7,9 +7,9 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Globe, ShieldAlert } from "lucide-react";
+import { Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/components/ui/toaster";
 import { useQueryClient } from "@tanstack/react-query";
 
 export function MonitoringPage() {
@@ -19,118 +19,80 @@ export function MonitoringPage() {
 
   const updateConfig = useUpsertMonitoringConfig({
     mutation: {
-      onSuccess: (data, variables) => {
-        toast({ title: "Monitoring Updated", description: "Your changes have been saved." });
+      onSuccess: (_, variables) => {
+        toast({ title: "Schedule saved" });
         queryClient.invalidateQueries({ queryKey: getListWebsitesQueryKey() });
         queryClient.invalidateQueries({ queryKey: getGetWebsiteQueryKey(variables.id) });
         queryClient.invalidateQueries({ queryKey: getGetMonitoringConfigQueryKey(variables.id) });
       },
-      onError: (err: any) => {
-        toast({ title: "Error", description: err.message, variant: "destructive" });
+      onError: (err) => {
+        toast({ title: "Could not save schedule", description: err.message, variant: "destructive" });
       }
     }
   });
 
-  const handleToggle = (id: number, current: boolean) => {
-    updateConfig.mutate({
-      id,
-      data: { enabled: !current }
-    });
-  };
-
-  const handleFrequency = (id: number, frequency: "hourly" | "daily" | "weekly" | "monthly") => {
-    updateConfig.mutate({
-      id,
-      data: { frequency }
-    });
-  };
-
   return (
     <AppLayout>
-      <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
+      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
         <PageHeader
           title="Scan schedules"
-          description="Scheduled scans require an active website and an enabled worker on the server. Review results in Alerts."
+          description="Scheduled scans require an active website and a running worker."
+          actions={<Button variant="outline" asChild><Link href="/alerts">View alerts</Link></Button>}
         />
 
         <div className="space-y-4">
           {isError ? <p role="alert">Schedules unavailable. <Button onClick={() => void refetch()}>Retry</Button></p> : isLoading ? (
-            Array.from({ length: 3 }).map((_, i) => (
-              <Card key={i}>
-                <CardContent className="p-6 flex items-center justify-between">
+            <Skeleton className="h-36 w-full" />
+          ) : websites?.length ? (
+            <Card className="divide-y">
+              {websites.map(site => (
+                <CardContent key={site.id} className="grid items-center gap-5 p-5 md:grid-cols-[1fr_auto_auto] sm:p-6">
+                  <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                    <h2 className="font-serif text-2xl leading-tight"><Link className="hover:underline" href={`/websites/${site.id}`}>{site.name}</Link></h2>
+                    <p className="text-sm text-muted-foreground">{site.url}</p>
+                    {site.monitoringEnabled && <p role="status" className="text-sm font-medium text-primary">
+                      {site.status === "paused" ? "Website paused" : site.nextScanAt ? "Scheduled for " + new Date(site.nextScanAt).toLocaleString() : "Awaiting worker"}
+                    </p>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Switch id={`monitor-${site.id}`} checked={site.monitoringEnabled}
+                      onCheckedChange={enabled => updateConfig.mutate({ id: site.id, data: { enabled } })}
+                      disabled={updateConfig.isPending} />
+                    <Label htmlFor={`monitor-${site.id}`}>
+                      {site.monitoringEnabled ? "Schedule requested" : "Manual scans only"}
+                      <span className="sr-only"> for {site.name}</span>
+                    </Label>
+                  </div>
                   <div className="space-y-2">
-                    <Skeleton className="h-5 w-48" />
-                    <Skeleton className="h-4 w-64" />
-                  </div>
-                  <Skeleton className="h-8 w-32" />
-                </CardContent>
-              </Card>
-            ))
-          ) : websites && websites.length > 0 ? (
-            websites.map((site) => (
-              <Card key={site.id}>
-                <CardContent className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-                  <div className="flex min-w-0 items-start gap-4">
-                    <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0 mt-1">
-                      <Globe className="h-5 w-5 text-primary" />
-                    </div>
-                    <div className="min-w-0 [overflow-wrap:anywhere]">
-                      <h3 className="font-semibold text-lg">{site.name}</h3>
-                      <p className="text-sm text-muted-foreground">{site.url}</p>
-
-                      {site.monitoringEnabled && <p className="mt-2 text-sm text-muted-foreground">
-                        {site.status === "paused" ? "Website paused" : site.nextScanAt ? "Scheduled for " + new Date(site.nextScanAt).toLocaleString() : "Awaiting worker"}
-                      </p>}
-                      <div className="flex items-center gap-4 mt-4">
-                        <div className="flex items-center space-x-2">
-                          <Switch
-                            id={`monitor-${site.id}`}
-                            checked={site.monitoringEnabled}
-                            onCheckedChange={() => handleToggle(site.id, !!site.monitoringEnabled)}
-                            disabled={updateConfig.isPending}
-                          />
-                          <Label htmlFor={`monitor-${site.id}`} className="text-sm font-medium">
-                            {site.monitoringEnabled ? "Schedule requested" : "Manual scans only"}
-                          </Label>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row items-center gap-4 border-t md:border-t-0 pt-4 md:pt-0">
-                    <div className="space-y-1.5 w-full sm:w-auto">
-                      <Label htmlFor={`frequency-${site.id}`} className="text-xs text-muted-foreground">Scan Frequency</Label>
-                      <Select
-                        value={site.scanFrequency || "weekly"}
-                        disabled={!site.monitoringEnabled || updateConfig.isPending}
-                        onValueChange={val => {
-                          if (val === "hourly" || val === "daily" || val === "weekly" || val === "monthly") handleFrequency(site.id, val);
-                        }}
-                      >
-                        <SelectTrigger id={`frequency-${site.id}`} className="w-full sm:w-[140px]">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="hourly">Hourly</SelectItem>
-                          <SelectItem value="daily">Daily</SelectItem>
-                          <SelectItem value="weekly">Weekly</SelectItem>
-                          <SelectItem value="monthly">Monthly</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <Button variant="outline" asChild className="mt-5 w-full sm:w-auto">
-                      <Link href="/alerts">View alerts</Link>
-                    </Button>
+                    <Label htmlFor={`frequency-${site.id}`} className="text-muted-foreground">
+                      Scan frequency<span className="sr-only"> for {site.name}</span>
+                    </Label>
+                    <Select value={site.scanFrequency || "weekly"} disabled={!site.monitoringEnabled || updateConfig.isPending}
+                      onValueChange={frequency => {
+                        if (frequency === "hourly" || frequency === "daily" || frequency === "weekly" || frequency === "monthly")
+                          updateConfig.mutate({ id: site.id, data: { frequency } });
+                      }}>
+                      <SelectTrigger id={`frequency-${site.id}`} className="w-full md:w-36">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="hourly">Hourly</SelectItem>
+                        <SelectItem value="daily">Daily</SelectItem>
+                        <SelectItem value="weekly">Weekly</SelectItem>
+                        <SelectItem value="monthly">Monthly</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </CardContent>
-              </Card>
-            ))
+              ))}
+            </Card>
           ) : (
-            <div className="text-center py-12 border rounded-xl bg-card">
-              <ShieldAlert className="mx-auto h-12 w-12 text-muted-foreground/50 mb-4" />
-              <h3 className="text-lg font-medium text-foreground mb-1">No websites found</h3>
-              <p className="text-muted-foreground">Add a website first to configure monitoring.</p>
-            </div>
+            <Card className="px-5 py-14 text-center">
+              <Globe aria-hidden="true" className="mx-auto mb-5 size-8 text-primary" />
+              <h2 className="mb-2 font-serif text-3xl">No websites added</h2>
+              <p className="mb-6 text-sm text-muted-foreground">Add a website to schedule regular scans.</p>
+              <Button asChild><Link href="/websites">Go to websites</Link></Button>
+            </Card>
           )}
         </div>
       </div>

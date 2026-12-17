@@ -1,66 +1,54 @@
-import { cva, type VariantProps } from "class-variance-authority";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
-const badgeVariants = cva(
-  "inline-flex items-center font-medium capitalize",
-  {
-    variants: {
-      severity: {
-        critical: "bg-destructive/10 text-destructive border-destructive/20 hover:bg-destructive/20",
-        high: "bg-orange-500/10 text-orange-500 border-orange-500/20 hover:bg-orange-500/20",
-        medium: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20 hover:bg-yellow-500/20",
-        low: "bg-blue-500/10 text-blue-500 border-blue-500/20 hover:bg-blue-500/20",
-        info: "bg-muted text-muted-foreground hover:bg-muted/80",
-      },
-      size: {
-        default: "px-2.5 py-0.5 text-xs",
-        sm: "px-2 py-0.5 text-[10px]",
-        lg: "px-3 py-1 text-sm",
-      }
-    },
-    defaultVariants: {
-      severity: "info",
-      size: "default",
-    },
-  }
-);
+export function categoryLabel(category: string) {
+  if (category === "seo" || category === "ssl") return category.toUpperCase();
+  return category.charAt(0).toUpperCase() + category.slice(1);
+}
+
+const neutral = "bg-muted text-muted-foreground border-transparent";
+const positive = "bg-primary/5 text-primary border-primary/15";
+const critical = "bg-destructive/5 text-destructive border-destructive/20";
+const pending = "bg-amber-50 text-amber-900 border-amber-200";
+
+const severities: Record<string, string> = {
+  critical,
+  high: "bg-orange-50 text-orange-900 border-orange-200",
+  medium: pending,
+  low: "bg-stone-100 text-stone-700 border-stone-200",
+};
 
 interface SeverityBadgeProps {
-  severity?: "critical" | "high" | "medium" | "low" | "info" | string | null | undefined;
-  size?: "default" | "sm" | "lg" | null | undefined;
-  className?: string;
+  severity?: string | null;
+  size?: "default" | "sm";
   children?: React.ReactNode;
 }
 
-export function SeverityBadge({ severity, size, className, children }: SeverityBadgeProps) {
-  const normalizedSeverity = (severity?.toLowerCase() || "info") as any;
-
+export function SeverityBadge({ severity, size, children }: SeverityBadgeProps) {
   return (
-    <Badge variant="outline" className={badgeVariants({ severity: normalizedSeverity, size, className })}>
-      {children || severity}
+    <Badge variant="outline" className={cn("font-medium capitalize", severities[severity?.toLowerCase() ?? ""] ?? neutral, size === "sm" && "px-2")}>
+      {children ?? severity}
     </Badge>
   );
 }
 
+const statuses: Record<string, string> = {
+  active: positive,
+  completed: positive,
+  ready: positive,
+  error: critical,
+  failed: critical,
+  queued: pending,
+  running: pending,
+  generating: pending,
+};
+
 export function StatusBadge({ status }: { status: string | undefined | null }) {
   if (!status) return null;
 
-  const variants: Record<string, string> = {
-    active: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20 hover:bg-emerald-500/20",
-    paused: "bg-muted text-muted-foreground hover:bg-muted/80",
-    error: "bg-destructive/10 text-destructive border-destructive/20 hover:bg-destructive/20",
-    completed: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20 hover:bg-emerald-500/20",
-    running: "bg-blue-500/10 text-blue-500 border-blue-500/20 hover:bg-blue-500/20",
-    queued: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20 hover:bg-yellow-500/20",
-    failed: "bg-destructive/10 text-destructive border-destructive/20 hover:bg-destructive/20",
-    generating: "bg-blue-500/10 text-blue-500 border-blue-500/20 hover:bg-blue-500/20",
-    ready: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20 hover:bg-emerald-500/20",
-  };
-
-  const className = variants[status.toLowerCase()] || variants.paused;
-
   return (
-    <Badge variant="outline" className={`capitalize ${className}`}>
+    <Badge variant="outline" className={cn("gap-1.5 font-medium capitalize", statuses[status.toLowerCase()] ?? neutral)}>
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
       {status}
     </Badge>
   );

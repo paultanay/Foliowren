@@ -7,9 +7,9 @@
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "demo:offline": "pnpm --filter @business-shield/web run build:demo",
     "test:browser": "bash scripts/verify-browser.sh",
-    "test": "pnpm -r --filter \"./apps/**\" --filter \"./packages/**\" --filter \"./tools/**\" --if-present run test",
+    "test": "pnpm -r --if-present run test",
     "typecheck:libs": "tsc --build",
-    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./apps/**\" --filter \"./tools/**\" --filter \"./scripts\" --if-present run typecheck"
+    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./apps/**\" run typecheck"
   },
   "private": true,
   "devDependencies": {

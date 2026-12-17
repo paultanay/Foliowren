@@ -48,7 +48,7 @@ export async function fetchWebsiteDocument(
           host: parsed.host,
           accept: "text/html,application/xhtml+xml",
           "accept-encoding": "identity",
-          "user-agent": "BusinessShieldScanner/0.1",
+          "user-agent": "FoliowrenScanner/0.1",
         },
       }), timeout]);
       try {

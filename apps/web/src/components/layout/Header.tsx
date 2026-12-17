@@ -1,5 +1,7 @@
 import { useUser, useClerk } from "@clerk/react";
-import { LogOut, User as UserIcon, Search } from "lucide-react";
+import { ChartColumn, ChevronDown, LogOut, Search, Settings, User } from "lucide-react";
+import { Link } from "wouter";
+import { Brand } from "@/components/Brand";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -11,89 +13,76 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { MobileSidebar } from "./Sidebar";
-import { Link } from "wouter";
 
-interface HeaderProps {
-  onSearchOpen?: () => void;
-}
-
-export function Header({ onSearchOpen }: HeaderProps) {
+export function Header({ onSearch }: { onSearch: () => void }) {
   const { user } = useUser();
   const { signOut } = useClerk();
-
-  function fireSearch() {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
-  }
+  const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
 
   return (
-    <header className="sticky top-0 z-40 flex h-14 w-full items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6">
-      <div className="flex items-center gap-3">
+    <header className="flex h-16 shrink-0 items-center gap-1 border-b bg-card px-2 sm:gap-3 sm:px-6 lg:px-8">
+      <div className="mr-auto flex min-w-0 items-center gap-1 sm:gap-3 lg:hidden">
         <MobileSidebar />
-
-        {/* Search trigger */}
-        <button
-          onClick={onSearchOpen ?? fireSearch}
-          className="hidden sm:flex items-center gap-2 rounded-lg border border-border bg-muted/40 hover:bg-muted/70 transition-colors px-3 py-1.5 text-sm text-muted-foreground w-56 group"
-        >
-          <Search className="h-3.5 w-3.5 flex-shrink-0" />
-          <span className="flex-1 text-left text-xs">Search pages…</span>
-          <kbd className="hidden lg:inline-flex items-center gap-0.5 rounded border border-border bg-background/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground/60">
-            <span className="text-xs">⌘</span>K
-          </kbd>
-        </button>
+        <Link href="/dashboard">
+          <Brand />
+        </Link>
       </div>
-
-      <div className="flex items-center gap-3">
-        {/* Mobile search */}
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Search pages" className="sm:hidden h-8 w-8"
-          onClick={onSearchOpen ?? fireSearch}
-        >
-          <Search className="h-4 w-4" />
-        </Button>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button aria-label="Account menu" variant="ghost" className="relative h-8 w-8 rounded-full">
-              <Avatar className="h-8 w-8">
-                <AvatarImage src={user?.imageUrl} alt={user?.fullName || ""} />
-                <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
-                  {user?.firstName?.charAt(0) || <UserIcon className="h-4 w-4" />}
-                </AvatarFallback>
-              </Avatar>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-56" align="end" forceMount>
-            <DropdownMenuLabel className="font-normal">
-              <div className="flex flex-col space-y-1">
-                <p className="text-sm font-medium leading-none">{user?.fullName || "User"}</p>
-                <p className="text-xs leading-none text-muted-foreground truncate">
-                  {user?.primaryEmailAddress?.emailAddress}
-                </p>
-              </div>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link href="/settings" className="cursor-pointer">Settings</Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/billing" className="cursor-pointer">Usage & Platform</Link>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="cursor-pointer text-destructive focus:text-destructive"
-              onClick={() =>
-                signOut({ redirectUrl: import.meta.env.BASE_URL.replace(/\/$/, "") || "/" })
-              }
-            >
-              <LogOut className="mr-2 h-4 w-4" />
-              <span>Log out</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      <button
+        aria-label="Search pages"
+        aria-haspopup="dialog"
+        onClick={onSearch}
+        className="flex h-10 w-10 shrink-0 items-center justify-center gap-2.5 rounded-lg text-sm text-muted-foreground transition-colors hover:bg-muted sm:w-56 sm:border sm:bg-background sm:px-3 lg:mr-auto lg:w-72"
+      >
+        <Search size={17} aria-hidden="true" />
+        <span className="hidden flex-1 text-left sm:block">Search pages</span>
+        <kbd className="hidden rounded border bg-card px-1.5 py-0.5 font-sans text-xs sm:block">
+          {shortcut}
+        </kbd>
+      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button aria-label="Account menu" variant="ghost" className="shrink-0 gap-2 p-1">
+            <Avatar className="h-8 w-8">
+              <AvatarImage src={user?.imageUrl} alt="" />
+              <AvatarFallback className="bg-primary/10 text-sm font-semibold text-primary">
+                {user?.firstName?.charAt(0) || <User className="h-4 w-4" />}
+              </AvatarFallback>
+            </Avatar>
+            <span className="hidden max-w-40 truncate md:block">
+              {user?.firstName || "Account"}
+            </span>
+            <ChevronDown className="hidden text-muted-foreground md:block" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-60" align="end">
+          <DropdownMenuLabel>
+            <p className="truncate">{user?.fullName || user?.firstName || "Account"}</p>
+            <p className="truncate text-xs font-normal text-muted-foreground">
+              {user?.primaryEmailAddress?.emailAddress}
+            </p>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link href="/settings" className="cursor-pointer">
+              <Settings /> Settings
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href="/billing" className="cursor-pointer">
+              <ChartColumn /> Workspace usage
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="cursor-pointer text-destructive focus:text-destructive"
+            onClick={() =>
+              signOut({ redirectUrl: import.meta.env.BASE_URL.replace(/\/$/, "") || "/" })
+            }
+          >
+            <LogOut /> Sign out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </header>
   );
 }

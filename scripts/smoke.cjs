@@ -5,11 +5,11 @@ const { chromium } = require("playwright");
 async function run() {
   const offline = process.argv[2] === "--offline";
   const base = offline
-    ? require("node:url").pathToFileURL(require("node:path").resolve(__dirname, "../apps/web/dist/BusinessShield-demo.html")).href
+    ? require("node:url").pathToFileURL(require("node:path").resolve(__dirname, "../apps/web/dist/Foliowren-demo.html")).href
     : process.argv[2] ?? "http://127.0.0.1:18410";
   const browser = await chromium.launch();
   try {
-    for (const width of [390, 1440]) {
+    for (const width of [320, 390, 1440]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       if (offline) await page.context().setOffline(true);
       page.setDefaultTimeout(12000);
@@ -22,10 +22,20 @@ async function run() {
       const fits = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.goto(base);
       await page.getByRole("link", { name: "Explore the demo" }).first().waitFor();
+      await page.getByRole("banner").getByText("Foliowren").waitFor();
+      assert(await page.evaluate(async () => {
+        await document.fonts.ready;
+        return ["16px Newsreader", '16px "DM Sans"'].every(font => document.fonts.check(font));
+      }), "Brand fonts must load locally");
       await fits();
-      await page.getByRole("link", { name: "Explore the demo" }).first().click();
+      await page.getByRole("button", { name: "After", exact: true }).click();
+      await page.getByText("Alt attribute found.", { exact: false }).waitFor();
+      await page.getByRole("button", { name: "Before", exact: true }).click();
+      await page.getByText("Missing alt text.", { exact: false }).waitFor();
+      await page.getByRole("link", { name: "Try a sample scan" }).click();
       const status = page.getByRole("status").filter({ hasText: "remaining" });
       assert.equal(await status.textContent(), "4 remaining · 0 cleared");
+      assert.equal(await page.evaluate(() => window.scrollY), 0);
       const checks = await page.getByRole("checkbox").all();
       assert.equal(checks.length, 4);
       for (const [i, check] of checks.entries()) {
@@ -37,6 +47,7 @@ async function run() {
       const pending = page.waitForEvent("download");
       await page.getByRole("link", { name: "Download comparison" }).click();
       const file = await pending;
+      assert.equal(file.suggestedFilename(), "foliowren-sample.json");
       const exported = JSON.parse(await readFile(await file.path(), "utf8"));
       assert.equal(exported.sample, true);
       assert.equal(exported.before.findings.length, 4);

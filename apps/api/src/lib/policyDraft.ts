@@ -65,7 +65,7 @@ export function buildPolicyContent(
 ) {
   const { type, companyName, websiteUrl, additionalContext } = data;
   const sections = [
-    `${policyLabels[type]} — Draft for review`,
+    `${policyLabels[type]} - Draft for review`,
     "Replace bracketed text, verify every statement and obtain approval before publication.",
     `${companyName}\n${websiteUrl}\nEffective date [after approval]`,
     templates[type],

@@ -3,10 +3,9 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { useListPolicies, useGeneratePolicy, useListWebsites, useDeletePolicy, getListPoliciesQueryKey, type Policy } from "@business-shield/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { FileSignature, Copy, FileText, Plus, CheckCircle2, Loader2, Download } from "lucide-react";
+import { FileSignature, Copy, Plus, Loader2, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -16,27 +15,14 @@ import { Link } from "wouter";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useQueryClient } from "@tanstack/react-query";
-import { useToast } from "@/hooks/use-toast";
-import { motion } from "framer-motion";
+import { useToast } from "@/components/ui/toaster";
 
 const POLICY_TYPES = [
-  { value: "privacy_policy", label: "Privacy Policy", desc: "Data collection disclosure draft for review" },
-  { value: "cookie_policy", label: "Cookie Policy", desc: "Cookie categories, consent, and opt-out instructions" },
-  { value: "accessibility_statement", label: "Accessibility Statement", desc: "Accessibility status and accommodation contact" },
-  { value: "terms_of_service", label: "Terms of Service", desc: "User agreement, liability, and intellectual property" },
+  { value: "privacy_policy", label: "Privacy policy", desc: "Data collection, use and retention" },
+  { value: "cookie_policy", label: "Cookie policy", desc: "Storage, consent and controls" },
+  { value: "accessibility_statement", label: "Accessibility statement", desc: "Known barriers and support" },
+  { value: "terms_of_service", label: "Terms of service", desc: "Accounts, payments and ownership" },
 ] as const;
-
-const POLICY_ICONS: Record<string, typeof FileText> = {
-  privacy_policy: FileSignature,
-  cookie_policy: FileText,
-  accessibility_statement: CheckCircle2,
-  terms_of_service: FileText,
-};
-
-function PolicyIcon({ type, className }: { type: string; className?: string }) {
-  const Icon = POLICY_ICONS[type] ?? FileText;
-  return <Icon className={className} />;
-}
 
 export function PoliciesPage() {
   const { data: policies, isLoading, isError, refetch } = useListPolicies();
@@ -123,59 +109,50 @@ export function PoliciesPage() {
     });
   }
 
-  const policyTypeLabels: Record<string, string> = Object.fromEntries(
-    POLICY_TYPES.map((p) => [p.value, p.label])
-  );
-
   return (
     <AppLayout>
-      <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
+      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
         <PageHeader
-          title="Policy Generator"
-          description="Structured policy drafts based on your saved website profile."
-          actions={
+          title="Policy drafts"
+          description="Create a draft from a saved website. Verify the details before you publish it."
+          actions={policies?.length !== 0 && (
             <Button onClick={() => setGenerateOpen(true)} className="gap-2">
               <Plus className="h-4 w-4" />
-              Generate Policy
+              Generate policy
             </Button>
-          }
+          )}
         />
 
-        {/* Generate dialog */}
         <Dialog open={generateOpen} onOpenChange={(o) => { setGenerateOpen(o); if (!o) resetForm(); }}>
-          <DialogContent className="max-w-lg max-h-[90dvh] overflow-y-auto">
+          <DialogContent>
             <DialogHeader>
-              <div className="flex items-center gap-2">
-                <FileSignature className="h-5 w-5 text-primary" />
-                <DialogTitle>Generate New Policy</DialogTitle>
-              </div>
+              <DialogTitle>Generate policy</DialogTitle>
               <DialogDescription>
-                Complete the bracketed fields and verify each statement before publishing.
+                Choose a template and fill in the bracketed fields in your exported draft.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleGenerate} className="min-w-0 space-y-5 py-2">
-              <div className="space-y-2">
-                <Label>Policy Type</Label>
-                <div className="grid grid-cols-2 gap-2">
+              <fieldset className="min-w-0 space-y-2">
+                <legend className="text-sm font-medium">Policy type</legend>
+                <div className="grid gap-2 min-[360px]:grid-cols-2">
                   {POLICY_TYPES.map((p) => (
                     <button
                       key={p.value}
                       type="button"
                       aria-pressed={policyType === p.value}
                       onClick={() => setPolicyType(p.value)}
-                      className={`text-left rounded-xl border p-3 transition-colors ${
+                      className={`rounded-lg border p-2.5 text-left transition-colors [overflow-wrap:anywhere] sm:p-3 ${
                         policyType === p.value
                           ? "border-primary bg-primary/5"
-                          : "border-border hover:border-border/80"
+                          : "hover:bg-muted"
                       }`}
                     >
-                      <PolicyIcon type={p.value} className="h-5 w-5 text-primary mb-2" />
-                      <p className="text-xs font-semibold">{p.label}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5 leading-tight">{p.desc}</p>
+                      <span className="block text-sm font-medium">{p.label}</span>
+                      <span className="mt-1 block text-xs leading-4 text-muted-foreground">{p.desc}</span>
                     </button>
                   ))}
                 </div>
-              </div>
+              </fieldset>
 
               <div className="space-y-2">
                 <Label htmlFor="policy-website">Website</Label>
@@ -186,12 +163,12 @@ export function PoliciesPage() {
                 ) : (
                   <Select value={websiteId} onValueChange={setWebsiteId} disabled={loadingSites}>
                     <SelectTrigger id="policy-website">
-                      <SelectValue placeholder="Select a website..." />
+                      <SelectValue placeholder="Choose a website" />
                     </SelectTrigger>
                     <SelectContent className="max-w-[calc(100vw-1rem)] [overflow-wrap:anywhere]">
                       {websites.map((w) => (
                         <SelectItem key={w.id} value={String(w.id)}>
-                            {w.name} - {w.url}
+                          {w.name} · {w.url}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -200,7 +177,7 @@ export function PoliciesPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="company">Company / Organization Name</Label>
+                <Label htmlFor="company">Company or organization name</Label>
                 <Input
                   id="company"
                   placeholder="Acme Corp"
@@ -218,11 +195,11 @@ export function PoliciesPage() {
                 <p className="text-xs text-muted-foreground">Notes appear in the draft and exported file. Leave out sensitive information.</p>
               </div>
 
-              <DialogFooter>
+              <DialogFooter className="gap-2 sm:space-x-0">
                 <Button type="button" variant="ghost" onClick={() => { setGenerateOpen(false); resetForm(); }}>Cancel</Button>
                 <Button type="submit" disabled={!websiteId || !companyName.trim() || sitesError || generatePolicy.isPending} className="gap-2">
                   {generatePolicy.isPending ? (
-                    <><Loader2 className="h-4 w-4 animate-spin" /> Generating...</>
+                    <><Loader2 className="h-4 w-4 animate-spin" /> Generating…</>
                   ) : (
                     <><FileSignature className="h-4 w-4" /> Generate</>
                   )}
@@ -249,100 +226,73 @@ export function PoliciesPage() {
               </Card>
             ))
           ) : policies && policies.length > 0 ? (
-            policies.map((policy, i) => (
-              <motion.div
-                key={policy.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.07 }}
-              >
-                <Card className="overflow-hidden hover:border-primary/20 transition-colors">
-                  <CardContent className="p-0 flex flex-col lg:flex-row [overflow-wrap:anywhere]">
-                    {/* Sidebar */}
-                    <div className="p-6 bg-muted/20 border-r border-border lg:w-72 flex-shrink-0 space-y-4">
-                      <div className="flex items-start gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                          <PolicyIcon type={policy.type} className="h-5 w-5" />
-                        </div>
-                        <div>
-                          <h3 className="font-semibold leading-tight">{policy.title}</h3>
-                          <Badge variant="outline" className="mt-1.5 text-xs">
-                            {policyTypeLabels[policy.type] || policy.type}
-                          </Badge>
-                        </div>
+            policies.map(policy => (
+              <Card key={policy.id} className="grid [overflow-wrap:anywhere] lg:grid-cols-[18rem_1fr]">
+                <div className="space-y-4 border-b p-5 lg:border-r lg:border-b-0">
+                  <h2 className="font-serif text-2xl leading-tight">{policy.title}</h2>
+                  <dl className="space-y-2 text-sm">
+                    {policy.companyName && (
+                      <div>
+                        <dt className="text-muted-foreground">Company</dt>
+                        <dd>{policy.companyName}</dd>
                       </div>
-
-                      <div className="text-sm space-y-2 text-muted-foreground pt-3 border-t border-border">
-                        {policy.companyName && (
-                          <p><span className="font-medium text-foreground">Company:</span> {policy.companyName}</p>
-                        )}
-                        {policy.websiteUrl && (
-                          <p className="truncate"><span className="font-medium text-foreground">Site:</span> {policy.websiteUrl}</p>
-                        )}
-                        <p><span className="font-medium text-foreground">Generated:</span> {new Date(policy.createdAt).toLocaleDateString()}</p>
+                    )}
+                    {policy.websiteUrl && (
+                      <div>
+                        <dt className="text-muted-foreground">Website</dt>
+                        <dd>{policy.websiteUrl}</dd>
                       </div>
-
-                      <div className="pt-3 flex gap-2 flex-col">
-                        <Button
-                          variant="outline"
-                          className="w-full text-xs h-9 gap-2"
-                          onClick={() => copyContent(policy)}
-                        >
-                          <Copy className="h-3.5 w-3.5" /> Copy Text
-                        </Button>
-                        <Button
-                          variant="outline"
-                          className="w-full text-xs h-9 gap-2"
-                          onClick={() => exportPolicy(policy)}
-                        >
-                          <Download className="h-3.5 w-3.5" /> Export HTML
-                        </Button>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button variant="ghost" className="text-xs text-destructive" disabled={deletePolicy.isPending}>Delete draft</Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Delete this draft?</AlertDialogTitle>
-                              <AlertDialogDescription className="[overflow-wrap:anywhere]">
-                                This permanently deletes {policy.title}, generated {new Date(policy.createdAt).toLocaleString()}.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => deletePolicy.mutate({ id: policy.id })}>Delete draft</AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      </div>
+                    )}
+                    <div>
+                      <dt className="text-muted-foreground">Generated</dt>
+                      <dd>{new Date(policy.createdAt).toLocaleDateString()}</dd>
                     </div>
-
-                    {/* Content preview */}
-                    <div className="min-w-0 max-h-96 overflow-y-auto lg:flex-1 p-6 bg-background/50">
-                      <div className="prose prose-sm dark:prose-invert max-w-none">
-                        <p className="whitespace-pre-wrap text-sm text-muted-foreground leading-relaxed">
-                          {policy.content || "Content preview not available."}
-                        </p>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </motion.div>
+                  </dl>
+                  <div className="grid gap-2">
+                    <Button variant="outline" onClick={() => copyContent(policy)}>
+                      <Copy /> Copy text
+                    </Button>
+                    <Button variant="outline" onClick={() => exportPolicy(policy)}>
+                      <Download /> Export HTML
+                    </Button>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="ghost" className="text-destructive hover:bg-destructive/5 hover:text-destructive" disabled={deletePolicy.isPending}>Delete draft</Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Delete this draft?</AlertDialogTitle>
+                          <AlertDialogDescription className="[overflow-wrap:anywhere]">
+                            This permanently deletes {policy.title}, generated {new Date(policy.createdAt).toLocaleString()}.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => deletePolicy.mutate({ id: policy.id })}>Delete draft</AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
+                </div>
+                <div className="max-h-[30rem] min-w-0 overflow-y-auto p-5 sm:p-6">
+                  <p className="max-w-prose text-sm leading-relaxed whitespace-pre-wrap">
+                    {policy.content || "Content preview unavailable."}
+                  </p>
+                </div>
+              </Card>
             ))
           ) : (
-            <div className="text-center py-20 border border-dashed border-border rounded-2xl bg-card/30">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-muted/30 mx-auto mb-4">
-                <FileSignature className="h-8 w-8 text-muted-foreground/40" />
-              </div>
-              <h3 className="text-lg font-semibold mb-2">No policies generated yet</h3>
-              <p className="text-muted-foreground text-sm mb-6 max-w-sm mx-auto">
-                Generate structured Privacy Policies, Cookie Policies, and Terms of Service drafts for review.
+            <Card className="px-5 py-14 text-center">
+              <FileSignature aria-hidden="true" className="mx-auto mb-5 size-8 text-primary" />
+              <h2 className="mb-2 font-serif text-3xl">No policy drafts yet</h2>
+              <p className="mx-auto mb-6 max-w-sm text-sm text-muted-foreground">
+                Start with a privacy policy, cookie policy, accessibility statement or terms of service.
               </p>
-              <Button onClick={() => setGenerateOpen(true)} className="gap-2">
-                <FileSignature className="h-4 w-4" />
-                Generate Your First Policy
+              <Button onClick={() => setGenerateOpen(true)}>
+                <Plus className="size-4" />
+                Generate policy
               </Button>
-            </div>
+            </Card>
           )}
         </div>
       </div>
