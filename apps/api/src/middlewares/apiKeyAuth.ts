@@ -7,7 +7,7 @@ import type { RequestWithApiKeyUser } from "../lib/auth";
 const API_KEY_PREFIX = "bsa_";
 
 /**
- * Authenticates requests carrying a BusinessShield developer API key
+ * Authenticates requests carrying a Foliowren developer API key
  * (`Authorization: Bearer bsa_...`, created from Settings → Developer).
  *
  * On success, sets `req.apiKeyUserId` so downstream routes (via

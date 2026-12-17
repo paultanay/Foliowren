@@ -3,7 +3,7 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: BusinessShield API specification
+  description: Foliowren API specification
 servers:
   - url: /api
     description: Base API path
@@ -594,7 +594,7 @@ paths:
               $ref: "#/components/schemas/CreateApiKeyBody"
       responses:
         "201":
-          description: Created — key shown once
+          description: Created - key shown once
           content:
             application/json:
               schema:

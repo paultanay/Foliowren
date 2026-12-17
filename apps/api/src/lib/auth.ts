@@ -8,7 +8,7 @@ export interface RequestWithApiKeyUser extends Request {
 /**
  * Resolves the authenticated userId for a request, accepting either:
  * - A Clerk session (browser app usage)
- * - A BusinessShield API key sent as `Authorization: Bearer bsa_...`
+ * - A Foliowren API key sent as `Authorization: Bearer bsa_...`
  *   (external integrations, set by `apiKeyAuth` middleware in app.ts)
  *
  * Use this instead of calling `getAuth(req)` directly in route handlers so

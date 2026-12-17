@@ -46,7 +46,7 @@ export function buildReport(
         `#${item.id} · ${item.category} · ${item.title}`,
         item.description,
         item.wcagCriteria,
-        item.recommendation && `Next step — ${item.recommendation}`,
+        item.recommendation && `Next step - ${item.recommendation}`,
       ].filter(Boolean).join("\n"));
     }
   }
@@ -57,7 +57,7 @@ export function buildReport(
   if (!count) sections.push("No findings recorded. Review other pages and interactions manually.");
 
   return {
-    title: `${website.name} — Scan #${scan.id}`,
+    title: `${website.name} - Scan #${scan.id}`,
     status: "ready",
     riskScore: scan.riskScore,
     complianceScore: scan.complianceScore,
