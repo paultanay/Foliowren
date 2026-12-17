@@ -11,23 +11,29 @@ async function run() {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.setDefaultTimeout(10000);
-    await page.route("**/@clerk_react.js*", (route) => route.fulfill({
-      contentType: "text/javascript",
-      body: `
-        export const ClerkProvider=({children})=>children;
-        export const Show=({when,children})=>when==="signed-in"?children:null;
-        export const SignIn=()=>null, SignUp=()=>null;
-        export const useClerk=()=>({addListener:()=>()=>{}});
-        export const useUser=()=>({user:{firstName:"Tester"}});
-      `,
-    }));
+    await require("./workspace-fixture.cjs")(page);
+
+    // The public homepage and demo must work while the identity script is pending.
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route("**/@clerk_react.js*", async route => {
+      await pending;
+      await route.fallback();
+    }, { times: 1 });
+    try {
+      await page.goto(base, { waitUntil: "domcontentloaded" });
+      await page.getByRole("link", { name: "Explore the demo" }).click();
+      await page.getByText("4 remaining · 0 cleared").waitFor();
+    } finally {
+      release();
+    }
 
     const sites = [];
     let profile;
     let submissions = 0;
     let creations = 0;
     let statusRequests = 0;
-    await page.route("**/api/**", async (route) => {
+    await page.route(base + "/api/**", async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname.slice(4);
       if (path === "/onboarding/status") {
@@ -66,7 +72,7 @@ async function run() {
     await button(/^SaaS/).click();
     await next();
     await button(/India/).click();
-    await button(/^11–50/).click();
+    await button(/^11-50/).click();
     const sizeFits = await button(/^Enterprise/).evaluate((el) => el.getBoundingClientRect().right <= innerWidth);
     check(sizeFits, "Size options overflow on mobile");
     await next();
@@ -77,6 +83,7 @@ async function run() {
     await button(/^GDPR/).waitFor();
     await next();
     const save = button("Save and go to websites");
+    await page.getByText("https://example.com/shop", { exact: true }).waitFor();
     await save.click();
     await page.getByText(/Could not save the profile/).waitFor();
     await save.click();
@@ -87,15 +94,15 @@ async function run() {
     assert.equal(profile.country, "IN");
     assert.equal(sites.length, 0);
 
-    await button("Add Your First Website").click();
+    await button("Add your first website").click();
     const dialog = page.getByRole("dialog");
-    const siteName = dialog.getByLabel("Website Name");
+    const siteName = dialog.getByLabel("Website name");
     const siteUrl = dialog.getByLabel("URL", { exact: true });
     check(await siteName.inputValue() === "Example Studio", "Missing organization in first site form");
     check(await siteUrl.inputValue() === profile.websiteUrl, "Missing organization URL in first site form");
     await siteName.fill("Shop");
     await siteUrl.fill("https://example.com/store");
-    const submit = dialog.getByRole("button", { name: "Add Website" });
+    const submit = dialog.getByRole("button", { name: "Add website" });
     await submit.click();
     await page.getByText(/Invalid website|Could not add website|Failed to add website/).first().waitFor();
     assert.equal(await siteName.inputValue(), "Shop");
@@ -104,9 +111,19 @@ async function run() {
     assert.equal(sites.length, 1);
     assert.equal(sites[0].url, "https://example.com/store");
     assert.equal(sites[0].monitoringEnabled, false);
-    await button("Add Website").click();
+    await button("Add website").click();
     assert.equal(await siteUrl.inputValue(), "");
     assert.equal(await siteName.inputValue(), "");
+    // A different account can be active when the user returns from the demo.
+    await page.keyboard.press("Escape");
+    profile = undefined;
+    await page.evaluate(() => {
+      history.pushState({}, "", "/demo");
+    });
+    await page.getByText("4 remaining · 0 cleared").waitFor();
+    await page.goBack();
+    await page.getByPlaceholder("Acme Inc.").waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Shop" }).count(), 0);
     assert.deepEqual(errors, []);
     console.log("Passed mobile onboarding, save retry, and first website checks");
   } finally { await browser.close(); }

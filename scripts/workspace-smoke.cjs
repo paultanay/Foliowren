@@ -12,16 +12,7 @@ async function run() {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     page.setDefaultTimeout(10000);
-    await page.route("**/@clerk_react.js*", route => route.fulfill({
-      contentType: "text/javascript",
-      body: `
-        export const ClerkProvider=({children})=>children;
-        export const Show=({when,children})=>when==="signed-in"?children:null;
-        export const SignIn=()=>null, SignUp=()=>null;
-        export const useClerk=()=>({addListener:()=>()=>{}});
-        export const useUser=()=>({user:{firstName:"Tester"}});
-      `,
-    }));
+    await require("./workspace-fixture.cjs")(page);
     const createdAt = "2026-01-01T12:00:00.000Z";
     const site = { id: 8, name: "Shop", url: "https://shop.example.com", status: "active", riskScore: 0, complianceScore: 100 };
     const scan = { id: 4, websiteId: 8, createdAt, scannerVersion:"1", scopeHash:"same", documentHash:"new", status: "completed", scanTypes: ["security","seo"], findingsCount: 1 };
@@ -68,11 +59,14 @@ async function run() {
     const open = path => page.goto(base + path);
     const visible = text => page.getByText(text, {exact:true}).first().waitFor();
     await open("/websites/8");
-    await page.getByRole("button", { name:"Run New Scan" }).click();
+    await page.getByRole("button", { name:"Run new scan" }).click();
     await visible("Scan in progress");
     await visible("Changes since scan #1");
     await visible("New · 1");
     await visible("No longer detected · 1");
+    await visible("1 Low");
+    await page.getByRole("tab", { name: "SEO (1)" }).click();
+    assert(await page.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth), "Scan details must fit on mobile");
     assert(polls >= 2);
     const pending = page.waitForEvent("download");
     await page.getByText("Download comparison").click();
@@ -85,7 +79,7 @@ async function run() {
     assert.deepEqual(comparison.groups.map(g=>g.checks.length),[1,0,1]);
     await page.getByRole("button",{name:finding.title}).click();
     await visible("Review the meta description.");
-    await page.getByRole("button",{name:"Mark Fixed"}).click();
+    await page.getByRole("button",{name:"Mark fixed"}).click();
     await visible("Fixed");
     assert(fixed);
     for (scope of ["changed", null]) {
@@ -101,18 +95,19 @@ async function run() {
     failFindings = true;
     await open("/websites/8/scans/4");
     await page.getByText("Could not load all findings.").waitFor();
+    assert.equal(await page.getByText("0 Low", {exact:true}).count(),0);
     assert.equal(await page.getByText("No findings from these checks").count(),0);
     await open("/monitoring");
     const toggle = page.getByRole("switch");
     await toggle.click();
     await visible("Awaiting worker");
     assert(await page.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth), "Long site URLs must fit on mobile");
-    await page.getByRole("combobox", {name:"Scan Frequency"}).click();
+    await page.getByRole("combobox", {name:"Scan frequency"}).click();
     await page.getByRole("option", {name:"Monthly"}).click();
     await visible("Monthly");
     assert.equal(monitored.scanFrequency, "monthly");
     await toggle.click();
-    await visible("Manual scans only");
+    await page.getByRole("switch", { name: "Manual scans only for Shop" }).waitFor();
     assert.equal(monitored.monitoringEnabled, false);
     await open("/alerts");
     await page.getByRole("button", {name: "Mark read"}).click();

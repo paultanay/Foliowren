@@ -14,9 +14,6 @@
     "@business-shield/api-zod": "workspace:*",
     "@business-shield/db": "workspace:*",
     "@clerk/express": "^2.1.21",
-    "@clerk/shared": "^4.13.1",
-    "cookie-parser": "^1.4.7",
-    "cors": "^2.8.6",
     "drizzle-orm": "catalog:",
     "express": "^5.2.1",
     "parse5": "^8.1.1",
@@ -24,8 +21,6 @@
     "pino-http": "^10.5.0"
   },
   "devDependencies": {
-    "@types/cookie-parser": "^1.4.10",
-    "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "catalog:",
     "esbuild": "0.27.3",

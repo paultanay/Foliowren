@@ -23,16 +23,16 @@ export function formatDocument(
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>${escapeText(title)}</title>
 <style>
-  body { max-width: 48rem; margin: auto; padding: 2rem; color: #182237; font: 1rem/1.6 system-ui, sans-serif; overflow-wrap: anywhere }
-  header { border-bottom: 2px solid #4056bb; padding-bottom: 1rem; color: #445066 }
-  h1, h2 { line-height: 1.2; color: #182237; break-after: avoid }
-  h1 { font-size: 1.7rem }
-  h2 { font-size: 1.1rem; margin-top: 2rem }
+  body { max-width: 48rem; margin: auto; padding: 2rem; color: #1a2821; font: 1rem/1.6 system-ui, sans-serif; overflow-wrap: anywhere }
+  header { border-bottom: 2px solid #194734; padding-bottom: 1rem; color: #194734 }
+  h1, h2 { font-family: Georgia, serif; line-height: 1.2; color: #1a2821; break-after: avoid }
+  h1 { font-size: 2rem }
+  h2 { font-size: 1.25rem; margin-top: 2rem }
   p { white-space: pre-wrap }
   @media print { body { padding: 0; font-size: 11pt } }
 </style>
 </head><body>
-<header>BusinessShield<h1>${escapeText(title)}</h1>${escapeText(generated)}</header>
+<header>Foliowren<h1>${escapeText(title)}</h1>${escapeText(generated)}</header>
 ${sections.map(({ heading, text }) => `<h2>${escapeText(heading)}</h2><p>${escapeText(text)}</p>`).join("\n")}
 </body></html>`;
 }

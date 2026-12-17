@@ -1,16 +1,13 @@
-import { lazy, useEffect, useRef, useState, useCallback } from "react";
-import { ClerkProvider, SignIn, SignUp, Show, useClerk } from "@clerk/react";
-import { publishableKeyFromHost } from "@clerk/react/internal";
-import { dark } from "@clerk/themes";
-import { Switch, Route, Redirect, useLocation } from "wouter";
-import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { queryClient } from "./lib/queryClient";
+import { lazy, useState, type ComponentType } from "react";
+import { ClerkFailed, ClerkLoaded, ClerkLoading, ClerkProvider, Show, useUser } from "@clerk/react";
+import { WorkspaceLoading, WorkspaceNotice } from "./components/WorkspaceStatus";
+import { AuthPage } from "./components/AuthPage";
+import { Brand } from "./components/Brand";
+import { Link, Switch, Route, Redirect, useLocation } from "wouter";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useGetOnboardingStatus, getGetOnboardingStatusQueryKey } from "@business-shield/api-client-react";
-
-import { CommandPalette } from "./components/CommandPalette";
-import { LandingPage } from "./pages/LandingPage";
 
 const OnboardingPage = lazy(() => import("./pages/OnboardingPage").then(m => ({ default: m.OnboardingPage })));
 const DashboardPage = lazy(() => import("./pages/DashboardPage").then(m => ({ default: m.DashboardPage })));
@@ -27,10 +24,7 @@ const DeveloperPage = lazy(() => import("./pages/DeveloperPage").then(m => ({ de
 const AuditLogsPage = lazy(() => import("./pages/AuditLogsPage").then(m => ({ default: m.AuditLogsPage })));
 const BillingPage = lazy(() => import("./pages/BillingPage").then(m => ({ default: m.BillingPage })));
 
-const clerkPubKey = publishableKeyFromHost(
-  window.location.hostname,
-  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
-);
+const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 function stripBase(path: string): string {
@@ -40,94 +34,50 @@ function stripBase(path: string): string {
 }
 
 const clerkAppearance = {
-  theme: dark,
   cssLayerName: "clerk",
-  options: {
-    logoPlacement: "inside" as const,
-    logoLinkUrl: basePath || "/",
-    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
-  },
+  options: { logoPlacement: "none" as const },
   variables: {
-    colorPrimary: "hsl(243 75% 59%)",
-    colorForeground: "hsl(0 0% 98%)",
-    colorMutedForeground: "hsl(240 5% 65%)",
-    colorDanger: "hsl(0 62.8% 30.6%)",
-    colorBackground: "hsl(240 10% 8%)",
-    colorInput: "hsl(240 10% 15%)",
-    colorInputForeground: "hsl(0 0% 98%)",
-    colorNeutral: "hsl(240 10% 15%)",
-    fontFamily: "Inter, sans-serif",
-    borderRadius: "0.75rem",
-  },
-  elements: {
-    rootBox: "w-full flex justify-center",
-    cardBox: "bg-card rounded-2xl w-[440px] max-w-full overflow-hidden border border-border shadow-2xl",
-    card: "!shadow-none !border-0 !bg-transparent !rounded-none",
-    footer: "!shadow-none !border-0 !bg-transparent !rounded-none",
+    colorPrimary: "#194734",
+    colorPrimaryForeground: "#ffffff",
+    colorForeground: "#1a2821",
+    colorMutedForeground: "#56615b",
+    colorDanger: "#a23929",
+    colorBackground: "#ffffff",
+    colorInput: "#ffffff",
+    colorInputForeground: "#18271e",
+    colorNeutral: "#283b30",
+    fontFamily: '"DM Sans", system-ui, sans-serif',
+    borderRadius: "0.55rem",
   },
 };
 
-function ClerkQueryClientCacheInvalidator() {
-  const { addListener } = useClerk();
-  const queryClient = useQueryClient();
-  const prevUserIdRef = useRef<string | null | undefined>(undefined);
+const startSignIn = { title: "Welcome back", subtitle: "Sign in to your Foliowren workspace." };
+const startSignUp = { title: "Create an account", subtitle: "Start checking your website with Foliowren." };
+const localization = {
+  signIn: { start: { ...startSignIn, titleCombined: startSignIn.title, subtitleCombined: startSignIn.subtitle } },
+  signUp: { start: { ...startSignUp, titleCombined: startSignUp.title, subtitleCombined: startSignUp.subtitle } },
+};
 
-  useEffect(() => {
-    const unsubscribe = addListener(({ user }) => {
-      const userId = user?.id ?? null;
-      if (
-        prevUserIdRef.current !== undefined &&
-        prevUserIdRef.current !== userId
-      ) {
-        queryClient.clear();
-      }
-      prevUserIdRef.current = userId;
-    });
-    return unsubscribe;
-  }, [addListener, queryClient]);
-
-  return null;
-}
-
-function HomeRedirect() {
-  return (
-    <>
-      <Show when="signed-in">
-        <Redirect to="/dashboard" />
-      </Show>
-      <Show when="signed-out">
-        <LandingPage />
-      </Show>
-    </>
-  );
-}
-
-function OnboardingGate({ component: Component }: { component: any }) {
+function OnboardingGate({ component: Component }: { component: ComponentType }) {
   const { data: status, isLoading, isError, refetch } = useGetOnboardingStatus({
     query: {
       queryKey: getGetOnboardingStatusQueryKey(),
       staleTime: 5 * 60 * 1000,
-      retry: (failureCount, error: any) => failureCount < 3 && error?.status === 401,
+      retry: (failureCount, error) => failureCount < 3 && error?.status === 401,
       retryDelay: (attempt: number) => 800 * (attempt + 1),
       throwOnError: false,
     },
   });
   const queryClient = useQueryClient();
 
-  if (isLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-background">
-        <div className="h-8 w-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-      </div>
-    );
-  }
+  if (isLoading) return <WorkspaceLoading />;
 
   if (isError) {
-    return <main role="alert" className="mx-auto max-w-md p-10">
-      <h1 className="text-xl font-semibold">Workspace unavailable</h1>
-      <p className="my-4">We could not load your profile. Check the API connection and try again.</p>
-      <button className="underline" onClick={() => void refetch()}>Try again</button>
-    </main>;
+    return (
+      <WorkspaceNotice title="Workspace unavailable" retry={() => void refetch()}>
+        We could not load your profile. Check the API connection and try again.
+      </WorkspaceNotice>
+    );
   }
 
   if (!status?.completed) {
@@ -143,7 +93,7 @@ function OnboardingGate({ component: Component }: { component: any }) {
   return <Component />;
 }
 
-function ProtectedRoute({ component: Component }: { component: any }) {
+function ProtectedRoute({ component: Component }: { component: ComponentType }) {
   return (
     <>
       <Show when="signed-in">
@@ -156,57 +106,18 @@ function ProtectedRoute({ component: Component }: { component: any }) {
   );
 }
 
-function SignInPage() {
-  return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4 relative">
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-[600px] bg-primary/10 blur-[120px] rounded-full pointer-events-none" />
-      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
-    </div>
-  );
-}
-
-function SignUpPage() {
-  return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4 relative">
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-[600px] bg-primary/10 blur-[120px] rounded-full pointer-events-none" />
-      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
-    </div>
-  );
-}
-
-function ClerkProviderWithRoutes() {
-  const [, setLocation] = useLocation();
-  const [cmdOpen, setCmdOpen] = useState(false);
-
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-      e.preventDefault();
-      setCmdOpen((o) => !o);
-    }
-  }, []);
-
-  useEffect(() => {
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleKeyDown]);
+function AccountRoutes() {
+  const [client] = useState(() => new QueryClient({
+    defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+  }));
 
   return (
-    <ClerkProvider
-      publishableKey={clerkPubKey}
-      appearance={clerkAppearance}
-      signInUrl={`${basePath}/sign-in`}
-      signUpUrl={`${basePath}/sign-up`}
-      routerPush={(to) => setLocation(stripBase(to))}
-      routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
-    >
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <ClerkQueryClientCacheInvalidator />
-          <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <Toaster>
           <Switch>
-            <Route path="/" component={HomeRedirect} />
-            <Route path="/sign-in/*?" component={SignInPage} />
-            <Route path="/sign-up/*?" component={SignUpPage} />
+            <Route path="/sign-in/*?"><AuthPage /></Route>
+            <Route path="/sign-up/*?"><AuthPage register /></Route>
             <Route path="/dashboard" component={() => <ProtectedRoute component={DashboardPage} />} />
             <Route path="/websites" component={() => <ProtectedRoute component={WebsitesPage} />} />
             <Route path="/websites/:id" component={() => <ProtectedRoute component={WebsiteDetailPage} />} />
@@ -221,14 +132,51 @@ function ClerkProviderWithRoutes() {
             <Route path="/audit-logs" component={() => <ProtectedRoute component={AuditLogsPage} />} />
             <Route path="/billing" component={() => <ProtectedRoute component={BillingPage} />} />
             <Route>
-              <div className="flex h-screen items-center justify-center text-muted-foreground">404 - Not Found</div>
+              <main className="grid min-h-dvh place-content-center gap-6 px-6 text-center">
+                <Link href="/"><Brand /></Link>
+                <h1 className="font-serif text-4xl">We couldn’t find this page.</h1>
+                <Link className="font-semibold text-primary underline" href="/">Return home</Link>
+              </main>
             </Route>
           </Switch>
-          <Toaster />
-        </TooltipProvider>
-      </QueryClientProvider>
-    </ClerkProvider>
+        </Toaster>
+      </TooltipProvider>
+    </QueryClientProvider>
   );
 }
 
-export default ClerkProviderWithRoutes;
+function WorkspaceRoutes() {
+  const { user } = useUser();
+  // Switching accounts must discard the previous account's cache and notifications.
+  return <AccountRoutes key={user?.id} />;
+}
+
+export default function Workspace({ home }: { home: boolean }) {
+  const [, setLocation] = useLocation();
+
+  return (
+    <ClerkProvider
+      publishableKey={clerkPubKey}
+      appearance={clerkAppearance}
+      localization={localization}
+      signInUrl={`${basePath}/sign-in`}
+      signUpUrl={`${basePath}/sign-up`}
+      routerPush={(to) => setLocation(stripBase(to))}
+      routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
+    >
+      {home ? (
+        <Show when="signed-in"><Redirect to="/dashboard" /></Show>
+      ) : (
+        <>
+          <ClerkLoading><WorkspaceLoading /></ClerkLoading>
+          <ClerkFailed>
+            <WorkspaceNotice title="Sign-in unavailable" retry={() => window.location.reload()}>
+              We couldn’t connect to the sign-in service. Try again or explore the demo without an account.
+            </WorkspaceNotice>
+          </ClerkFailed>
+          <ClerkLoaded><WorkspaceRoutes /></ClerkLoaded>
+        </>
+      )}
+    </ClerkProvider>
+  );
+}

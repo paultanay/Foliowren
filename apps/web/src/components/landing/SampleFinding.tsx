@@ -38,11 +38,11 @@ export function SampleFinding() {
               </span>
             </div>
             <p className="mt-2 font-semibold tracking-tight">Trail pack</p>
-            <p className="text-sm text-slate-600">Burnt orange · 22 L</p>
+            <p className="text-sm text-muted-foreground">Burnt orange · 22 L</p>
             <div className="mt-5 flex gap-2">
               <span className="size-4 rounded-full bg-orange-600 outline outline-offset-2 outline-orange-600" />
-              <span className="size-4 rounded-full bg-teal-900" />
-              <span className="size-4 rounded-full bg-slate-400" />
+              <span className="size-4 rounded-full bg-primary" />
+              <span className="size-4 rounded-full bg-stone-400" />
             </div>
           </div>
         </div>
@@ -50,7 +50,7 @@ export function SampleFinding() {
       <div className="sample-inspector">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <CodeXml size={17} className="text-teal-300" />
+            <CodeXml size={17} className="text-[#f5d693]" />
             Sample finding
           </h2>
           <div
@@ -90,7 +90,7 @@ export function SampleFinding() {
                 {fixed ? (
                   <>
                     <CheckCircle2
-                      className="mt-0.5 shrink-0 text-teal-300"
+                      className="mt-0.5 shrink-0 text-[#f5d693]"
                       size={16}
                     />
                     Alt attribute found. Review the wording.
