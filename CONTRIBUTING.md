@@ -1,37 +1,18 @@
 # Contributing
 
-Thank you for helping improve BusinessShield.
+Open an issue or discussion before substantial changes. Keep pull requests focused, follow existing patterns and add tests for behavior changes. Describe only behavior you can verify.
 
-## Development Flow
-
-1. Open an issue or discussion for substantial changes.
-2. Keep pull requests focused.
-3. Add or update tests for behavior changes.
-4. Run verification before submitting:
+Follow the [local setup](README.md#local-demo), then run
 
 ```bash
-pnpm --filter @business-shield/api test
+pnpm run test
 pnpm run typecheck
 ```
 
-## Compliance Rules
+See [development checks](README.md#development-checks) for database tests, browser tests and API client generation.
 
-Rules and jurisdiction coverage must be source-backed. A contribution that adds or changes compliance guidance should include:
+## Scanner and compliance changes
 
-- Jurisdiction or framework.
-- Source URL.
-- Effective date, if known.
-- Applicability criteria.
-- Whether the check is automated or requires human review.
-- Confidence level.
+When changing check semantics, titles or scoring, update the scanner version so comparisons use matching rules.
 
-## Code Style
-
-- Prefer existing patterns.
-- Keep modules focused.
-- Avoid broad refactors in feature PRs.
-- Do not add AI-generated claims or marketing copy unless the behavior is implemented and verifiable.
-
-## Legal Note
-
-BusinessShield is not legal advice. Contributions should help users collect evidence and organize compliance work, not pretend to replace qualified legal review.
+For changes to compliance guidance, include the jurisdiction or framework, source URL, effective date if known, applicability criteria and confidence level. Explain which checks run automatically and which require human review. Leave legal interpretation to qualified reviewers.

@@ -1,6 +1,6 @@
 # Code Of Conduct
 
-BusinessShield follows a simple standard: be professional, respectful, and useful.
+Foliowren follows a simple standard: be professional, respectful, and useful.
 
 ## Expected Behavior
 
