@@ -16,13 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -42,13 +36,13 @@ import {
   AlertDialogTrigger,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/components/ui/toaster";
 
 const CODE_SAMPLES = [
   {
     lang: "cURL",
     code: `curl --fail-with-body https://YOUR_DOMAIN/api/websites/123/scans \\
-  -H "Authorization: Bearer $BUSINESS_SHIELD_API_KEY" \\
+  -H "Authorization: Bearer $FOLIOWREN_API_KEY" \\
   -H "Content-Type: application/json" \\
   --data '{}'`,
   },
@@ -57,7 +51,7 @@ const CODE_SAMPLES = [
     code: `const response = await fetch("https://YOUR_DOMAIN/api/websites/123/scans", {
   method: "POST",
   headers: {
-    "Authorization": "Bearer " + process.env.BUSINESS_SHIELD_API_KEY,
+    "Authorization": "Bearer " + process.env.FOLIOWREN_API_KEY,
     "Content-Type": "application/json",
   },
   body: JSON.stringify({}),
@@ -72,7 +66,7 @@ import requests
 
 response = requests.post(
     "https://YOUR_DOMAIN/api/websites/123/scans",
-    headers={"Authorization": "Bearer " + os.environ["BUSINESS_SHIELD_API_KEY"]},
+    headers={"Authorization": "Bearer " + os.environ["FOLIOWREN_API_KEY"]},
     json={},
     timeout=30,
 )
@@ -97,8 +91,8 @@ function KeySecret({ secret, close }: { secret: string; close: () => void }) {
       <DialogHeader>
         <DialogTitle>Save your API key</DialogTitle>
         <DialogDescription>
-          Store this key in a secrets manager. You can only view the full key
-          here, until you close this window.
+          Store this key in a secrets manager. You can only view the full key here, until you close
+          this window.
         </DialogDescription>
       </DialogHeader>
       <textarea
@@ -115,7 +109,7 @@ function KeySecret({ secret, close }: { secret: string; close: () => void }) {
       <p role="status" className="text-sm">
         {copyStatus}
       </p>
-      <DialogFooter>
+      <DialogFooter className="max-sm:gap-2">
         <Button variant="outline" onClick={close}>
           Done
         </Button>
@@ -189,12 +183,11 @@ function CreateKey() {
             <DialogHeader>
               <DialogTitle>Create API key</DialogTitle>
               <DialogDescription>
-                Anyone with this key can read and change account data through
-                the API. You can’t restrict it to one website or make it
-                read-only.
+                Anyone with this key can read and change account data through the API. You can’t
+                restrict it to one website or make it read-only.
               </DialogDescription>
             </DialogHeader>
-            <form className="space-y-4" onSubmit={submit}>
+            <form className="min-w-0 space-y-4" onSubmit={submit}>
               <div className="space-y-2">
                 <Label htmlFor="key-name">Key name</Label>
                 <Input
@@ -208,30 +201,25 @@ function CreateKey() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="key-expiry">
-                  Expires at (optional, local time)
-                </Label>
+                <Label htmlFor="key-expiry">Expires at (optional, local time)</Label>
                 <Input
                   id="key-expiry"
                   type="datetime-local"
                   name="expiry"
                   disabled={pending}
                   aria-describedby="key-expiry-description"
-                  className="min-w-0 [color-scheme:dark]"
+                  className="min-w-0"
                 />
-                <p
-                  id="key-expiry-description"
-                  className="text-sm text-muted-foreground"
-                >
+                <p id="key-expiry-description" className="text-sm text-muted-foreground">
                   Leave blank to keep the key valid until revoked.
                 </p>
               </div>
               {error && (
-                <p role="alert" className="text-sm">
+                <p role="alert" className="text-sm text-destructive">
                   {error}
                 </p>
               )}
-              <DialogFooter>
+              <DialogFooter className="max-sm:gap-2">
                 <Button
                   type="button"
                   disabled={pending}
@@ -259,8 +247,7 @@ function RevokeKey({ apiKey }: { apiKey: ApiKey }) {
   const revoke = useRevokeApiKey({
     mutation: {
       networkMode: "always",
-      mutationFn: ({ id }) =>
-        revokeApiKey(id, { signal: AbortSignal.timeout(30000) }),
+      mutationFn: ({ id }) => revokeApiKey(id, { signal: AbortSignal.timeout(30000) }),
       onSuccess: () => {
         setOpen(false);
         toast({ title: "API key revoked" });
@@ -294,19 +281,17 @@ function RevokeKey({ apiKey }: { apiKey: ApiKey }) {
         <AlertDialogHeader>
           <AlertDialogTitle>Revoke this API key?</AlertDialogTitle>
           <AlertDialogDescription className="[overflow-wrap:anywhere]">
-            Integrations using <strong>{apiKey.name}</strong> (
-            {apiKey.keyPrefix}…) will lose access. This cannot be undone.
+            Integrations using <strong>{apiKey.name}</strong> ({apiKey.keyPrefix}…) will lose
+            access. This cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {revoke.isError && (
-          <p role="alert" className="text-sm">
+          <p role="alert" className="text-sm text-destructive">
             Couldn’t confirm revocation. Refresh the list or try again.
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={revoke.isPending}>
-            Cancel
-          </AlertDialogCancel>
+          <AlertDialogCancel disabled={revoke.isPending}>Cancel</AlertDialogCancel>
           <Button
             variant="destructive"
             disabled={revoke.isPending}
@@ -324,10 +309,7 @@ function KeyList() {
   const { data, isError, refetch } = useListApiKeys();
   if (isError)
     return (
-      <div
-        role="alert"
-        className="flex items-center justify-between gap-3 text-sm"
-      >
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm">
         Couldn’t load your API keys.
         <Button variant="outline" onClick={() => void refetch()}>
           Try again
@@ -336,21 +318,13 @@ function KeyList() {
     );
   if (!data) return <p role="status">Loading keys…</p>;
   if (!data.length)
-    return (
-      <p className="py-6 text-center text-sm text-muted-foreground">
-        No API keys to manage.
-      </p>
-    );
+    return <p className="py-6 text-center text-sm text-muted-foreground">No API keys to manage.</p>;
   return (
-    <ul className="divide-y">
+    <ul className="divide-y border-t">
       {data.map((key) => {
-        const expired =
-          key.expiresAt && new Date(key.expiresAt).getTime() <= Date.now();
+        const expired = key.expiresAt && new Date(key.expiresAt).getTime() <= Date.now();
         return (
-          <li
-            key={key.id}
-            className="flex flex-wrap items-center justify-between gap-3 py-4"
-          >
+          <li key={key.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
             <div className="min-w-0 space-y-1.5 text-sm [overflow-wrap:anywhere]">
               <p className="font-semibold">{key.name}</p>
               <div className="flex flex-wrap items-center gap-2">
@@ -367,8 +341,7 @@ function KeyList() {
               </p>
               <p className="text-muted-foreground">
                 {key.expiresAt
-                  ? (expired ? "Expired " : "Expires ") +
-                    new Date(key.expiresAt).toLocaleString()
+                  ? (expired ? "Expired " : "Expires ") + new Date(key.expiresAt).toLocaleString()
                   : "No expiration"}
               </p>
             </div>
@@ -384,7 +357,7 @@ export function DeveloperPage() {
   const [sample, setSample] = useState(0);
   return (
     <AppLayout>
-      <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 md:px-8">
+      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
         <PageHeader
           title="Developer portal"
           description="Manage credentials for server-side integrations."
@@ -392,13 +365,12 @@ export function DeveloperPage() {
         />
         <Card>
           <CardHeader>
-            <CardTitle>
+            <CardTitle className="font-serif text-2xl font-medium">
               <h2>API keys</h2>
             </CardTitle>
-            <CardDescription>
-              Keys act as your account on supported routes. Only a signed-in
-              browser session can list, create or revoke keys. Keep secrets out
-              of client code and version control.
+            <CardDescription className="max-w-prose leading-relaxed">
+              Keys act as your account on supported routes. Only a signed-in browser session can
+              list, create or revoke keys. Keep secrets out of client code and version control.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -407,31 +379,26 @@ export function DeveloperPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>
+            <CardTitle className="font-serif text-2xl font-medium">
               <h2 className="flex items-center gap-2">
                 <Terminal size={18} />
                 Start a website scan
               </h2>
             </CardTitle>
-            <CardDescription>
-              Set <code className="break-all">BUSINESS_SHIELD_API_KEY</code> in
-              your server environment. Replace YOUR_DOMAIN and 123 with your API
-              host and website ID. A successful request starts a scan. Check its
-              status with{" "}
+            <CardDescription className="max-w-prose leading-relaxed">
+              Set <code className="break-all">FOLIOWREN_API_KEY</code> in your server environment.
+              Replace YOUR_DOMAIN and 123 with your API host and website ID. A successful request
+              starts a scan. Check its status with{" "}
               <code className="break-all">GET /api/scans/&#123;id&#125;</code>.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div
-              className="flex flex-wrap gap-1"
-              role="group"
-              aria-label="Code samples"
-            >
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Code samples">
               {CODE_SAMPLES.map(({ lang }, index) => (
                 <Button
                   key={lang}
                   size="sm"
-                  variant={sample === index ? "secondary" : "ghost"}
+                  variant={sample === index ? "default" : "ghost"}
                   aria-pressed={sample === index}
                   onClick={() => setSample(index)}
                 >
@@ -442,16 +409,15 @@ export function DeveloperPage() {
             <pre
               tabIndex={0}
               aria-label={CODE_SAMPLES[sample].lang + " example"}
-              className="overflow-x-auto rounded-md bg-muted p-4 text-xs leading-relaxed"
+              className="overflow-x-auto rounded-lg border bg-muted/60 p-4 text-sm leading-6"
             >
               <code>{CODE_SAMPLES[sample].code}</code>
             </pre>
             <p className="text-sm text-muted-foreground">
-              See{" "}
-              <code className="break-all">packages/api-spec/openapi.yaml</code>{" "}
-              in the repository for the API specification.
+              See <code className="break-all">packages/api-spec/openapi.yaml</code> in the
+              repository for the API specification.
             </p>
-            <div className="flex flex-wrap gap-4 text-sm underline underline-offset-4">
+            <div className="flex flex-wrap gap-4 text-sm text-primary underline underline-offset-4">
               <a href="/api/healthz" target="_blank" rel="noreferrer">
                 API health check (new tab)
               </a>

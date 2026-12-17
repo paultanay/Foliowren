@@ -1,9 +1,6 @@
 import { useRef, useState } from "react";
 import { Key, RefreshCw, Shield, User } from "lucide-react";
-import {
-  useListAuditLogs,
-  type AuditLog,
-} from "@business-shield/api-client-react";
+import { useListAuditLogs, type AuditLog } from "@business-shield/api-client-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -17,9 +14,7 @@ const PAGE_SIZE = 25;
 function actorFor(log: AuditLog) {
   const metadata = "metadata" in log ? log.metadata : null;
   const actor =
-    metadata && typeof metadata === "object" && "actor" in metadata
-      ? metadata.actor
-      : null;
+    metadata && typeof metadata === "object" && "actor" in metadata ? metadata.actor : null;
   if (actor === "api_key") return { label: "API key", Icon: Key };
   if (actor === "session") return { label: "Browser session", Icon: User };
   return { label: "Source unknown", Icon: Shield };
@@ -31,8 +26,8 @@ function AuditEvent({ log }: { log: AuditLog }) {
     <li className="flex flex-wrap items-center justify-between gap-2 py-4">
       <div className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold">{log.action}</span>
-          <Badge variant="secondary">
+          <span className="font-mono text-sm font-medium text-primary">{log.action}</span>
+          <Badge variant="secondary" className="max-w-full whitespace-normal">
             {log.resource}
             {log.resourceId && " #" + log.resourceId}
           </Badge>
@@ -43,8 +38,11 @@ function AuditEvent({ log }: { log: AuditLog }) {
           {log.ipAddress && <span>· {log.ipAddress}</span>}
         </div>
       </div>
-      <time dateTime={log.createdAt} className="text-sm text-muted-foreground">
-        {new Date(log.createdAt).toLocaleString()}
+      <time dateTime={log.createdAt} className="text-sm tabular-nums text-muted-foreground">
+        {new Date(log.createdAt).toLocaleString(undefined, {
+          dateStyle: "medium",
+          timeStyle: "medium",
+        })}
       </time>
     </li>
   );
@@ -66,47 +64,39 @@ export function AuditLogsPage() {
   const rows = data?.slice(0, PAGE_SIZE) ?? [];
   const query = search.trim().toLowerCase();
   const filtered = rows.filter((log) =>
-    [
-      log.action,
-      log.resource,
-      log.resourceId,
-      log.ipAddress,
-      actorFor(log).label,
-    ].some((value) => value?.toLowerCase().includes(query)),
+    [log.action, log.resource, log.resourceId, log.ipAddress, actorFor(log).label].some((value) =>
+      value?.toLowerCase().includes(query),
+    ),
   );
   const hasNext = data && data.length > PAGE_SIZE;
   return (
     <AppLayout>
-      <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 md:px-8">
+      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
         <PageHeader
           title="Audit log"
-          description="Selected account events, newest first. Times use your local time zone. Older entries may lack a source."
+          description="Recent account events in local time. Older entries may lack a source."
           actions={
-            <Button
-              variant="outline"
-              disabled={isFetching}
-              onClick={() => void refetch()}
-            >
+            <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
               <RefreshCw size={16} />
               {isFetching ? "Loading…" : "Refresh"}
             </Button>
           }
         />
         <Card>
-          <CardHeader className="gap-2">
+          <CardHeader className="border-b bg-muted/30 rounded-t-xl gap-2">
             <Label htmlFor="event-search">Search this page</Label>
             <Input
               id="event-search"
               ref={searchInput}
               type="search"
+              className="max-w-lg bg-card"
               placeholder="Action, ID, IP or source"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
             {data && !isError && (
               <p role="status" className="text-sm text-muted-foreground">
-                Showing {filtered.length} of {rows.length} events on page{" "}
-                {page + 1}.
+                Showing {filtered.length} of {rows.length} events on page {page + 1}.
               </p>
             )}
           </CardHeader>
@@ -117,11 +107,7 @@ export function AuditLogsPage() {
                 className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm"
               >
                 Couldn’t load events on page {page + 1}.
-                <Button
-                  variant="outline"
-                  disabled={isFetching}
-                  onClick={() => void refetch()}
-                >
+                <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
                   Try again
                 </Button>
               </div>
@@ -142,9 +128,7 @@ export function AuditLogsPage() {
               </div>
             ) : (
               <p className="py-6 text-sm text-muted-foreground">
-                {page
-                  ? "No events remain on this page."
-                  : "No audit events recorded yet."}
+                {page ? "No events remain on this page." : "No audit events recorded yet."}
               </p>
             )}
             <nav
@@ -159,9 +143,7 @@ export function AuditLogsPage() {
               >
                 Newer
               </Button>
-              <span className="text-sm text-muted-foreground">
-                Page {page + 1}
-              </span>
+              <span className="text-sm text-muted-foreground">Page {page + 1}</span>
               <Button
                 size="sm"
                 variant="outline"

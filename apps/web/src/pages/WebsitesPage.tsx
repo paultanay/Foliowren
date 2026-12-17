@@ -6,35 +6,16 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useListWebsites, useCreateWebsite, getListWebsitesQueryKey, getGetOnboardingStatusQueryKey, type OnboardingStatus } from "@business-shield/api-client-react";
 import { validWebsiteInput } from "@/lib/websiteInput";
 import { Link } from "wouter";
-import { Plus, Globe, Loader2, Activity, CheckCircle2, AlertTriangle, Clock } from "lucide-react";
+import { Plus, Globe, Loader2, ArrowRight } from "lucide-react";
 import { StatusBadge } from "@/components/shared/SeverityBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useQueryClient } from "@tanstack/react-query";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/components/ui/toaster";
 import { Switch } from "@/components/ui/switch";
-import { motion } from "framer-motion";
-
-function ScoreRing({ score, color }: { score: number; color: string }) {
-  const r = 16;
-  const circ = 2 * Math.PI * r;
-  const offset = circ - (score / 100) * circ;
-  return (
-    <svg width="40" height="40" className="-rotate-90">
-      <circle cx="20" cy="20" r={r} stroke="currentColor" strokeWidth="3" fill="none" className="text-muted/30" />
-      <circle
-        cx="20" cy="20" r={r}
-        stroke={color} strokeWidth="3" fill="none"
-        strokeDasharray={circ}
-        strokeDashoffset={offset}
-        strokeLinecap="round"
-        style={{ transition: "stroke-dashoffset 0.6s ease" }}
-      />
-    </svg>
-  );
-}
+import { ScoreRing } from "@/components/shared/ScoreRing";
 
 export function WebsitesPage() {
   const { data: websites, isLoading, isError, refetch } = useListWebsites();
@@ -49,7 +30,7 @@ export function WebsitesPage() {
   const createWebsite = useCreateWebsite({
     mutation: {
       onSuccess: () => {
-        toast({ title: "Website added", description: "Open the website profile to run an evidence-based scan." });
+        toast({ title: "Website added", description: "Open the website to run its first scan." });
         queryClient.invalidateQueries({ queryKey: getListWebsitesQueryKey() });
         setOpen(false);
         setName("");
@@ -80,73 +61,50 @@ export function WebsitesPage() {
 
   return (
     <AppLayout>
-      <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
+      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
         <PageHeader
           title="Websites"
-          description="Track compliance, security, and accessibility posture across your web portfolio."
-          actions={
+          description="Open a website to run a scan or review past results."
+          actions={websites?.length !== 0 && (
             <Button onClick={openWebsiteForm} disabled={isLoading || isError || createWebsite.isPending} className="gap-2">
               <Plus className="h-4 w-4" />
-              Add Website
+              Add website
             </Button>
-          }
+          )}
         />
 
-        {/* Stats bar */}
         {websites && websites.length > 0 && (
-          <div className="grid grid-cols-3 gap-4">
+          <dl className="grid grid-cols-3 divide-x border-y py-4">
             {[
-              {
-                icon: CheckCircle2,
-                label: "Healthy",
-                value: websites.filter((w) => w.complianceScore != null && w.complianceScore >= 80).length,
-                color: "text-green-400",
-                bg: "bg-green-400/10",
-              },
-              {
-                icon: AlertTriangle,
-                label: "Needs Attention",
-                value: websites.filter((w) => w.complianceScore != null && w.complianceScore < 80).length,
-                color: "text-amber-400",
-                bg: "bg-amber-400/10",
-              },
-              {
-                icon: Clock,
-                label: "Never Scanned",
-                value: websites.filter((w) => !w.lastScannedAt).length,
-                color: "text-muted-foreground",
-                bg: "bg-muted/40",
-              },
-            ].map((s) => (
-              <div key={s.label} className={`flex items-center gap-3 rounded-xl border border-border p-4 ${s.bg}`}>
-                <s.icon className={`h-5 w-5 ${s.color}`} />
-                <div>
-                  <p className="text-lg font-bold">{s.value}</p>
-                  <p className="text-xs text-muted-foreground">{s.label}</p>
-                </div>
+              ["Score 80 or higher", websites.filter(w => w.complianceScore != null && w.complianceScore >= 80).length],
+              ["Score below 80", websites.filter(w => w.complianceScore != null && w.complianceScore < 80).length],
+              ["Never scanned", websites.filter(w => !w.lastScannedAt).length],
+            ].map(([label, count]) => (
+              <div key={label} className="flex flex-col px-2 first:pl-0 sm:px-6">
+                <dt className="flex-1 text-sm text-muted-foreground">{label}</dt>
+                <dd className="mt-2 font-serif text-3xl tabular-nums">{count}</dd>
               </div>
             ))}
-          </div>
+          </dl>
         )}
 
-        {/* Add dialog */}
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Add Website</DialogTitle>
+              <DialogTitle>Add website</DialogTitle>
               <DialogDescription>
                 Add a public HTTP or HTTPS page you have permission to check. Leave out secrets and private query parameters.
               </DialogDescription>
             </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4 py-4">
+            <form onSubmit={handleSubmit} className="space-y-5">
               <div className="space-y-2">
-                <Label htmlFor="name">Website Name</Label>
+                <Label htmlFor="name">Website name</Label>
                 <Input id="name" maxLength={160} placeholder="Acme Corp" value={name} onChange={(e) => setName(e.target.value)} required />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="url">URL</Label>
                 <Input id="url" type="url" aria-invalid={!!url && !validUrl} placeholder="https://example.com" value={url} onChange={(e) => setUrl(e.target.value)} required />
-                {url && !validUrl && <p role="alert" className="text-sm text-red-400">
+                {url && !validUrl && <p role="alert" className="text-sm text-destructive">
                   Enter a public HTTP or HTTPS URL without credentials or a custom port.
                 </p>}
               </div>
@@ -154,14 +112,14 @@ export function WebsitesPage() {
                 <Switch id="monitor" checked={monitor} onCheckedChange={setMonitor} />
                 <Label htmlFor="monitor">Request weekly scans (requires a running worker)</Label>
               </div>
-              {createWebsite.isError && <p role="alert" className="text-sm text-red-400">
+              {createWebsite.isError && <p role="alert" className="text-sm text-destructive">
                 Could not add website. Check the page address and your connection, then try again.
               </p>}
-              <DialogFooter>
+              <DialogFooter className="gap-2">
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
                 <Button type="submit" disabled={!canSubmit} className="gap-2">
                   {createWebsite.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Add Website
+                  Add website
                 </Button>
               </DialogFooter>
             </form>
@@ -169,7 +127,7 @@ export function WebsitesPage() {
         </Dialog>
 
         {/* Website grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           {isError ? <p role="alert">Sites unavailable. <Button onClick={() => void refetch()}>Retry</Button></p> : isLoading ? (
             Array.from({ length: 3 }).map((_, i) => (
               <Card key={i} className="overflow-hidden">
@@ -186,98 +144,46 @@ export function WebsitesPage() {
               </Card>
             ))
           ) : websites && websites.length > 0 ? (
-            websites.map((site, i) => {
-              const compliance = site.complianceScore ?? null;
-              const risk = site.riskScore ?? null;
-
-              return (
-                <motion.div
-                  key={site.id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.06 }}
-                >
-                  <Link href={`/websites/${site.id}`}>
-                    <Card className="hover:border-primary/50 transition-all cursor-pointer overflow-hidden h-full flex flex-col group">
-                      <CardContent className="p-5 flex-1 flex flex-col">
-                        {/* Header row */}
-                        <div className="flex items-center gap-3 mb-4">
-                          <div className="h-10 w-10 rounded-xl bg-primary/5 border border-border flex items-center justify-center flex-shrink-0 overflow-hidden">
-                            <Globe className="h-5 w-5 text-primary/60" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <h3 className="font-semibold truncate group-hover:text-primary transition-colors">{site.name}</h3>
-                            <p className="text-xs text-muted-foreground truncate">{site.url}</p>
-                          </div>
-                          <StatusBadge status={site.status} />
-                        </div>
-
-                        {/* Score rings */}
-                        <div className="flex items-center justify-around p-4 rounded-xl bg-muted/20 border border-border/50 mb-4">
-                          <div className="flex flex-col items-center gap-1">
-                            <div className="relative">
-                              <ScoreRing
-                                score={compliance ?? 0}
-                                color={compliance != null && compliance >= 80 ? "#34d399" : "#fbbf24"}
-                              />
-                              <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold">
-                                {compliance != null ? Math.round(compliance) : "--"}
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-muted-foreground">Compliance</p>
-                          </div>
-                          <div className="h-8 w-px bg-border" />
-                          <div className="flex flex-col items-center gap-1">
-                            <div className="relative">
-                              <ScoreRing
-                                score={risk ?? 0}
-                                color={risk != null && risk < 30 ? "#34d399" : "#f87171"}
-                              />
-                              <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold">
-                                {risk != null ? Math.round(risk) : "--"}
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-muted-foreground">Risk</p>
-                          </div>
-                          <div className="h-8 w-px bg-border" />
-                          <div className="flex flex-col items-center gap-1">
-                            <div className="flex h-10 w-10 items-center justify-center">
-                              <Activity className={`h-5 w-5 ${site.monitoringEnabled ? "text-green-400" : "text-muted-foreground/30"}`} />
-                            </div>
-                            <p className="text-[10px] text-muted-foreground">
-                              {site.monitoringEnabled ? "Requested" : "Manual"}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="mt-auto text-xs text-muted-foreground">
-                          Last scan:{" "}
-                          <span className="text-foreground font-medium">
-                            {site.lastScannedAt
-                              ? new Date(site.lastScannedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })
-                              : "Never"}
-                          </span>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </Link>
-                </motion.div>
-              );
-            })
+            websites.map(site => (
+              <Link key={site.id} href={`/websites/${site.id}`} className="group rounded-xl">
+                <Card className="flex h-full flex-col p-5 transition-colors group-hover:border-primary/50">
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="truncate font-serif text-2xl leading-tight">{site.name}</h2>
+                    <StatusBadge status={site.status} />
+                  </div>
+                  <p className="mt-1 truncate text-sm text-muted-foreground">{site.url}</p>
+                  <div className="my-5 grid flex-1 grid-cols-2 items-center border-y py-5">
+                    {site.complianceScore == null && site.riskScore == null ? (
+                      <p className="col-span-full text-center text-sm text-muted-foreground">No scores available yet</p>
+                    ) : (
+                      <>
+                        <ScoreRing label="Check score" score={site.complianceScore} />
+                        <ScoreRing label="Risk score" score={site.riskScore} risk />
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <div>
+                      <p>{site.lastScannedAt ? "Last scan " + new Date(site.lastScannedAt).toLocaleDateString() : "Never scanned"}</p>
+                      <p className="mt-1 text-muted-foreground">{site.monitoringEnabled ? "Schedule requested" : "Manual scans only"}</p>
+                    </div>
+                    <ArrowRight className="size-4 text-primary" />
+                  </div>
+                </Card>
+              </Link>
+            ))
           ) : (
-            <div className="col-span-full py-20 text-center border border-dashed border-border rounded-2xl bg-card/30">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-muted/30 mx-auto mb-4">
-                <Globe className="h-8 w-8 text-muted-foreground/40" />
-              </div>
-              <h3 className="text-lg font-semibold mb-2">No websites added</h3>
-              <p className="text-muted-foreground text-sm mb-6 max-w-sm mx-auto">
-                Add your first website to track compliance, security, and accessibility posture.
+            <Card className="col-span-full px-5 py-14 text-center">
+              <Globe aria-hidden="true" className="mx-auto mb-5 size-8 text-primary" />
+              <h2 className="mb-2 font-serif text-3xl">No websites added</h2>
+              <p className="mx-auto mb-6 max-w-sm text-sm text-muted-foreground">
+                Add a public page you have permission to scan.
               </p>
-              <Button onClick={openWebsiteForm} disabled={isLoading || isError || createWebsite.isPending} className="gap-2">
-                <Plus className="h-4 w-4" />
-                Add Your First Website
+              <Button onClick={openWebsiteForm} disabled={createWebsite.isPending}>
+                <Plus className="size-4" />
+                Add your first website
               </Button>
-            </div>
+            </Card>
           )}
         </div>
       </div>

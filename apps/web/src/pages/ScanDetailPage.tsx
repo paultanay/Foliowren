@@ -3,20 +3,19 @@ import { useParams, Link } from "wouter";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { ScoreRing } from "@/components/shared/ScoreRing";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScanComparison } from "@/components/ScanComparison";
 import { markFindingFixed, type ScanFinding, useGetScan, useListFindings, getGetScanQueryKey, getListFindingsQueryKey, getGetRiskBreakdownQueryKey, getGetDashboardSummaryQueryKey } from "@business-shield/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { SeverityBadge, StatusBadge } from "@/components/shared/SeverityBadge";
+import { categoryLabel, SeverityBadge, StatusBadge } from "@/components/shared/SeverityBadge";
 import {
-  ArrowLeft, AlertTriangle, ShieldCheck, Activity,
-  Loader2, CheckCircle2, Zap, ChevronDown, ChevronUp,
+  ArrowLeft, ShieldCheck,
+  Loader2, CheckCircle2, ChevronDown,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/components/ui/toaster";
 
 export function ScanDetailPage() {
   const { id, scanId } = useParams();
@@ -41,283 +40,191 @@ export function ScanDetailPage() {
   if (!scan || isError || scan.websiteId !== websiteId || scan.status !== "completed") {
     const failed = scan?.status === "failed";
     const unavailable = isError || !valid || (!loadingScan && scan?.websiteId !== websiteId);
-    return <AppLayout><div className="mx-auto max-w-2xl space-y-4 p-8">
-      <Link href="/websites" className="underline">Back to websites</Link>
-      <h1 role="status" className="text-2xl font-bold">{unavailable ? "Scan unavailable" : loadingScan ? "Loading scan…" : failed ? "Scan failed" : "Scan in progress"}</h1>
-      {!unavailable && !loadingScan && <p>{failed ? scan?.summary ?? "No results were recorded." : "Results will appear here when the scan finishes."}</p>}
-      {isError && <Button onClick={() => void refetch()}>Try again</Button>}
-      {valid && <Link href={`/websites/${websiteId}`} className="block underline">View website</Link>}
-    </div></AppLayout>;
+    return (
+      <AppLayout>
+        <div className="mx-auto max-w-2xl px-4 py-12 sm:px-8">
+          <Link href="/websites" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-primary">
+            <ArrowLeft className="size-4" /> Websites
+          </Link>
+          <Card className="mt-6 space-y-4 px-6 py-12 text-center">
+            {!unavailable && !failed && <Loader2 className="mx-auto size-7 text-primary motion-safe:animate-spin" />}
+            <div role="status">
+              <h1 className="font-serif text-3xl">
+                {unavailable ? "Scan unavailable" : loadingScan ? "Loading scan…" : failed ? "Scan failed" : "Scan in progress"}
+              </h1>
+            </div>
+            {!unavailable && !loadingScan && (
+              <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                {failed ? scan?.summary ?? "No results were recorded." : "Results will appear here when the scan finishes."}
+              </p>
+            )}
+            <div className="flex flex-wrap justify-center gap-3">
+              {isError && <Button onClick={() => void refetch()}>Try again</Button>}
+              {valid && <Button asChild variant="outline"><Link href={`/websites/${websiteId}`}>View website</Link></Button>}
+            </div>
+          </Card>
+        </div>
+      </AppLayout>
+    );
   }
 
-  const categories = findings ? Array.from(new Set(findings.map((f) => f.category))) : [];
+  const incomplete = findingsError || (findings && scan.findingsCount != null && findings.length !== scan.findingsCount);
+  const loadedFindings = incomplete ? undefined : findings;
+  const total = scan.findingsCount ?? loadedFindings?.length;
+  const categories = [...new Set(findings?.map(f => f.category))];
+  const filters = [
+    { name: "all", items: findings ?? [] },
+    ...categories.map(name => ({ name, items: findings?.filter(f => f.category === name) ?? [] })),
+  ];
 
   return (
     <AppLayout>
-      <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
-        {/* Back + header */}
-        <div>
-          <Link
-            href={`/websites/${websiteId}`}
-            className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-4 transition-colors"
-          >
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Website
-          </Link>
-          <PageHeader
-            title="Scan Results"
-            description={scan.completedAt ? `Completed ${new Date(scan.completedAt).toLocaleString()}` : "Completed scan"}
-            actions={scan ? <StatusBadge status={scan.status} /> : null}
-          />
-        </div>
-
-        <p className="break-words text-sm text-muted-foreground">{scan.summary}</p>
-        {scan.scannerVersion && <details className="text-sm text-muted-foreground">
-          <summary className="cursor-pointer text-foreground">{scan.isFull ? "Full" : "Partial"} scan · {scan.scanTypes.join(", ")} · Rules v{scan.scannerVersion}</summary>
-          <dl className="mt-3 space-y-1 break-all">
-            <dt>Page and check configuration (SHA-256)</dt><dd className="font-mono text-xs">{scan.scopeHash}</dd>
-            <dt>HTML and checked headers (SHA-256)</dt><dd className="font-mono text-xs">{scan.documentHash}</dd>
-          </dl>
-        </details>}
-        {!findingsError && findings && <ScanComparison scan={scan} findings={findings} />}
-
-        {/* Score cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[
-            {
-              label: "Check score",
-              value: scan?.complianceScore != null ? `${Math.round(scan.complianceScore)}%` : "--",
-              icon: ShieldCheck,
-              color: scan?.complianceScore != null && scan.complianceScore > 80 ? "text-emerald-400" : "text-amber-400",
-              bg: "bg-emerald-400/10",
-            },
-            {
-              label: "Risk Score",
-              value: scan?.riskScore != null ? Math.round(scan.riskScore) : "--",
-              icon: Activity,
-              color: scan?.riskScore != null && scan.riskScore < 30 ? "text-emerald-400" : "text-red-400",
-              bg: "bg-red-400/10",
-            },
-            {
-              label: "Total Issues",
-              value: scan?.findingsCount ?? "--",
-              icon: AlertTriangle,
-              color: "text-foreground",
-              bg: "bg-muted/50",
-            },
-            {
-              label: "Critical",
-              value: scan?.criticalCount ?? 0,
-              icon: Zap,
-              color: "text-red-400",
-              bg: "bg-red-400/10",
-            },
-          ].map((card) => (
-            <Card key={card.label} className="bg-card/50">
-              <CardContent className="p-5">
-                {loadingScan ? (
-                  <Skeleton className="h-10 w-24 mt-1" />
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="text-xs text-muted-foreground">{card.label}</p>
-                      <div className={`rounded-lg p-1.5 ${card.bg}`}>
-                        <card.icon className={`h-3.5 w-3.5 ${card.color}`} />
-                      </div>
-                    </div>
-                    <p className={`text-3xl font-bold ${card.color}`}>{card.value}</p>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-
-        {/* Breakdown badges */}
-        {scan && (
-          <div className="flex flex-wrap gap-2">
-            {[
-              { label: "Critical", count: scan.criticalCount, color: "text-red-400 bg-red-400/10 border-red-400/20" },
-              { label: "High", count: scan.highCount, color: "text-orange-400 bg-orange-400/10 border-orange-400/20" },
-              { label: "Medium", count: scan.mediumCount, color: "text-amber-400 bg-amber-400/10 border-amber-400/20" },
-              { label: "Low", count: scan.lowCount, color: "text-blue-400 bg-blue-400/10 border-blue-400/20" },
-            ].map((s) => (
-              <span key={s.label} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${s.color}`}>
-                {s.count ?? 0} {s.label}
-              </span>
-            ))}
+      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
+        <Link href={`/websites/${websiteId}`} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-primary">
+          <ArrowLeft className="size-4" /> Back to website
+        </Link>
+        <PageHeader title={`Scan #${scan.id}`} actions={<StatusBadge status={scan.status} />}
+          description={scan.completedAt ? `Completed ${new Date(scan.completedAt).toLocaleString()}` : "Scan results"} />
+        <Card className="grid gap-6 p-5 sm:grid-cols-[14rem_1fr] sm:p-6">
+          <div className="grid grid-cols-2 items-center">
+            <ScoreRing label="Check score" score={scan.complianceScore} />
+            <ScoreRing label="Risk score" score={scan.riskScore} risk />
           </div>
-        )}
-
-        {/* Findings */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-primary" />
-              Detailed Findings
-            </CardTitle>
-            <CardDescription>All issues detected during this scan, grouped by category</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {findingsError || (findings && scan.findingsCount != null && findings.length !== scan.findingsCount) ? (
-              <div role="alert">Could not load all findings. <Button onClick={() => void retryFindings()}>Try again</Button></div>
-            ) : loadingFindings ? (
-              <div className="space-y-4">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <Skeleton key={i} className="h-24 w-full rounded-xl" />
-                ))}
-              </div>
-            ) : findings && findings.length > 0 ? (
-              <Tabs defaultValue="all">
-                <TabsList className="mb-4 flex flex-wrap h-auto p-1 gap-1">
-                  <TabsTrigger value="all">All ({findings.length})</TabsTrigger>
-                  {categories.map((cat) => (
-                    <TabsTrigger key={cat} value={cat} className="capitalize">
-                      {cat} ({findings.filter((f) => f.category === cat).length})
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-
-                <TabsContent value="all" className="m-0">
-                  <div className="space-y-3">
-                    {findings.map((f, i) => <FindingCard key={f.id} finding={f} index={i} onFixed={invalidateFindings} />)}
-                  </div>
-                </TabsContent>
-                {categories.map((cat) => (
-                  <TabsContent key={cat} value={cat} className="m-0">
-                    <div className="space-y-3">
-                      {findings.filter((f) => f.category === cat).map((f, i) => (
-                        <FindingCard key={f.id} finding={f} index={i} onFixed={invalidateFindings} />
-                      ))}
-                    </div>
-                  </TabsContent>
-                ))}
-              </Tabs>
-            ) : (
-              <div className="text-center py-16">
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-400/10 mx-auto mb-4">
-                  <ShieldCheck className="h-8 w-8 text-emerald-400" />
-                </div>
-                <p className="text-lg font-semibold text-emerald-400 mb-1">No findings from these checks</p>
-                <p className="text-sm text-muted-foreground">This result covers the selected checks on one page. Manual review is still needed.</p>
-              </div>
+          <div className="min-w-0 space-y-3 border-t pt-5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6">
+            <h2 className="font-serif text-2xl">
+              {total == null ? "Findings" : `${total} ${total === 1 ? "finding" : "findings"}`}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { label: "Critical", count: scan.criticalCount },
+                { label: "High", count: scan.highCount },
+                { label: "Medium", count: scan.mediumCount },
+                { label: "Low", count: scan.lowCount },
+              ].map(({ label, count }) => {
+                const value = count ?? loadedFindings?.filter(f => f.severity === label.toLowerCase()).length;
+                return value == null ? null : (
+                  <SeverityBadge key={label} severity={value ? label : "info"}>{value} {label}</SeverityBadge>
+                );
+              })}
+            </div>
+            {scan.summary && <p className="text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{scan.summary}</p>}
+            {scan.scannerVersion && (
+              <details className="text-sm text-muted-foreground">
+                <summary className="cursor-pointer text-primary">
+                  {scan.isFull == null ? "Scan" : scan.isFull ? "Full scan" : "Partial scan"} · {scan.scanTypes.map(categoryLabel).join(", ")} · Rules v{scan.scannerVersion}
+                </summary>
+                <dl className="mt-3 space-y-1 break-all">
+                  <dt>Page and check configuration (SHA-256)</dt><dd className="font-mono text-xs">{scan.scopeHash || "Unavailable"}</dd>
+                  <dt>HTML and checked headers (SHA-256)</dt><dd className="font-mono text-xs">{scan.documentHash || "Unavailable"}</dd>
+                </dl>
+              </details>
             )}
-          </CardContent>
+          </div>
         </Card>
+        {loadedFindings && <ScanComparison scan={scan} findings={loadedFindings} />}
+
+        <section>
+          <h2 className="mb-4 font-serif text-3xl">Findings by category</h2>
+          {incomplete ? (
+            <div role="alert">Could not load all findings. <Button onClick={() => void retryFindings()}>Try again</Button></div>
+          ) : loadingFindings ? (
+            <Skeleton className="h-24 w-full" />
+          ) : findings?.length ? (
+            <Tabs defaultValue="all">
+              <TabsList aria-label="Finding categories" className="mb-4 flex h-auto flex-wrap justify-start gap-1 p-1">
+                {filters.map(({ name, items }) => (
+                  <TabsTrigger key={name} value={name}>
+                    {categoryLabel(name)} ({items.length})
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {filters.map(({ name, items }) => (
+                <TabsContent key={name} value={name}>
+                  <Card className="divide-y">
+                    {items.map(f => <FindingCard key={f.id} finding={f} onFixed={invalidateFindings} />)}
+                  </Card>
+                </TabsContent>
+              ))}
+            </Tabs>
+          ) : (
+            <Card className="px-5 py-12 text-center">
+              <ShieldCheck className="mx-auto mb-4 size-8 text-primary" />
+              <p className="mb-2 font-serif text-2xl">No findings from these checks</p>
+              <p className="text-sm text-muted-foreground">This result covers the selected checks on one page. Manual review is still needed.</p>
+            </Card>
+          )}
+        </section>
       </div>
     </AppLayout>
   );
 }
 
-function FindingCard({ finding, index, onFixed }: { finding: ScanFinding; index: number; onFixed: () => void }) {
+function FindingCard({ finding, onFixed }: { finding: ScanFinding; onFixed: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const [fixing, setFixing] = useState(false);
   const { toast } = useToast();
 
-  async function handleMarkFixed(e: React.MouseEvent) {
-    e.stopPropagation();
+  async function handleMarkFixed() {
     setFixing(true);
     try {
       await markFindingFixed(finding.id);
       toast({ title: "Marked as fixed", description: "Run another scan to verify the change." });
       onFixed();
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Could not mark finding as fixed", description: err instanceof Error ? err.message : "Please try again.", variant: "destructive" });
     } finally {
       setFixing(false);
     }
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.03 }}
-      className={`rounded-xl border transition-colors ${
-        finding.isFixed ? "border-green-500/20 bg-green-500/5" : "border-border bg-card/50 hover:bg-muted/10"
-      }`}
-    >
-      <div
-        className="flex flex-wrap items-start justify-between gap-4 p-4 cursor-pointer"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <div className="flex items-start gap-3 flex-1 min-w-0">
-          <SeverityBadge severity={finding.severity} />
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap mb-0.5">
-              <h4 className="text-sm font-semibold"><button className="text-left" aria-expanded={expanded} onClick={e => { e.stopPropagation(); setExpanded(!expanded); }}>{finding.title}</button></h4>
-              <Badge variant="outline" className="text-[10px] capitalize flex-shrink-0">{finding.category}</Badge>
-              {finding.wcagCriteria && (
-                <Badge variant="outline" className="text-[10px] flex-shrink-0">{finding.wcagCriteria}</Badge>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground line-clamp-1">{finding.description}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
+    <article className="space-y-4 p-4 text-sm [overflow-wrap:anywhere] sm:p-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <SeverityBadge severity={finding.severity} />
+        <span className="text-muted-foreground">{categoryLabel(finding.category)}</span>
+        {finding.wcagCriteria && <span className="text-muted-foreground">{finding.wcagCriteria}</span>}
+        <div className="ml-auto">
           {finding.isFixed ? (
-            <Badge className="text-xs bg-green-500/10 text-green-400 border-green-500/20">
-              <CheckCircle2 className="h-3 w-3 mr-1" /> Fixed
-            </Badge>
+            <span className="inline-flex items-center gap-1 font-medium text-primary">
+              <CheckCircle2 className="size-4" /> Fixed
+            </span>
           ) : (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-xs h-7 px-2 text-muted-foreground hover:text-green-400"
-              disabled={fixing}
-              onClick={handleMarkFixed}
-            >
-              {fixing ? <Loader2 className="h-3 w-3 animate-spin" /> : "Mark Fixed"}
+            <Button size="sm" variant="outline" disabled={fixing} onClick={handleMarkFixed}>
+              {fixing ? <Loader2 className="size-4 animate-spin" /> : null} Mark fixed
             </Button>
           )}
-          {expanded ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
         </div>
       </div>
-
-      <AnimatePresence>
-        {expanded && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden"
-          >
-            <div className="px-4 pb-4 space-y-3 border-t border-border/50 pt-3">
-              <p className="text-sm text-muted-foreground leading-relaxed">{finding.description}</p>
-
-              {finding.recommendation && (
-                <div className="rounded-lg bg-primary/5 border border-primary/10 p-3">
-                  <p className="text-xs font-semibold text-primary mb-1 flex items-center gap-1.5">
-                    <Zap className="h-3 w-3" /> Recommendation
-                  </p>
-                  <p className="text-sm text-foreground/80">{finding.recommendation}</p>
-                </div>
-              )}
-
-              {finding.element && (
-                <div className="rounded-lg bg-muted/50 border border-border p-2">
-                  <p className="text-xs font-semibold text-muted-foreground mb-1">Affected Element</p>
-                  <code className="text-xs font-mono text-foreground/80 break-all">{finding.element}</code>
-                </div>
-              )}
-
-              {finding.codeSnippet && (
-                <div className="rounded-lg bg-muted/40 border border-border overflow-hidden">
-                  <div className="px-3 py-1.5 border-b border-border flex items-center gap-1.5">
-                    <div className="h-2 w-2 rounded-full bg-red-500/60" />
-                    <div className="h-2 w-2 rounded-full bg-yellow-500/60" />
-                    <div className="h-2 w-2 rounded-full bg-green-500/60" />
-                    <span className="text-xs text-muted-foreground ml-1">Code</span>
-                  </div>
-                  <pre className="p-3 text-xs font-mono text-foreground/80 overflow-x-auto">
-                    <code>{finding.codeSnippet}</code>
-                  </pre>
-                </div>
-              )}
+      <h3>
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+          className="flex w-full items-center justify-between gap-3 text-left text-base font-semibold hover:text-primary">
+          {finding.title}
+          <ChevronDown className={`size-4 shrink-0 text-muted-foreground ${expanded ? "rotate-180" : ""}`} />
+        </button>
+      </h3>
+      <p className={`leading-relaxed text-muted-foreground ${expanded ? "" : "line-clamp-1"}`}>{finding.description}</p>
+      {expanded && (
+        <>
+          {finding.recommendation && (
+            <div className="rounded-lg bg-primary/5 p-4 leading-relaxed">
+              <h4 className="mb-1 font-semibold text-primary">Recommendation</h4>
+              {finding.recommendation}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+          )}
+          {finding.element && (
+            <div>
+              <h4 className="mb-1 font-medium">Affected element</h4>
+              <code className="text-xs">{finding.element}</code>
+            </div>
+          )}
+          {finding.codeSnippet && (
+            <div>
+              <h4 className="mb-1 font-medium">Code</h4>
+              <pre className="overflow-x-auto rounded-lg bg-muted p-3 text-xs"><code>{finding.codeSnippet}</code></pre>
+            </div>
+          )}
+        </>
+      )}
+    </article>
   );
 }

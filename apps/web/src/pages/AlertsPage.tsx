@@ -1,13 +1,19 @@
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { useListAlerts, useMarkAllAlertsRead, markAlertRead, getListAlertsQueryKey, getGetDashboardSummaryQueryKey } from "@business-shield/api-client-react";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  useListAlerts,
+  useMarkAllAlertsRead,
+  markAlertRead,
+  getListAlertsQueryKey,
+  getGetDashboardSummaryQueryKey,
+} from "@business-shield/api-client-react";
+import { Card } from "@/components/ui/card";
 import { SeverityBadge } from "@/components/shared/SeverityBadge";
-import { Bell, Check, AlertTriangle, Shield, Clock, Loader2 } from "lucide-react";
+import { Bell, Check, Shield, Clock, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQueryClient } from "@tanstack/react-query";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/components/ui/toaster";
 import { useState } from "react";
 
 export function AlertsPage() {
@@ -26,8 +32,8 @@ export function AlertsPage() {
     try {
       await markAlertRead(alertId);
       refresh();
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch {
+      toast({ title: "Could not mark this alert as read", variant: "destructive" });
     } finally {
       setMarkingId(null);
     }
@@ -37,10 +43,10 @@ export function AlertsPage() {
     mutation: {
       onError: () => toast({ title: "Could not mark alerts as read", variant: "destructive" }),
       onSuccess: () => {
-        toast({ title: "All caught up", description: "All alerts marked as read." });
+        toast({ title: "All alerts marked as read" });
         refresh();
-      }
-    }
+      },
+    },
   });
 
   const getIcon = (type: string) => {
@@ -51,24 +57,30 @@ export function AlertsPage() {
 
   return (
     <AppLayout>
-      <div className="p-6 md:p-8 max-w-4xl mx-auto space-y-8">
+      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
         <PageHeader
-          title="Alert Center"
-          description="Security and compliance notifications across your portfolio."
+          title="Alerts"
+          description="Reading an alert leaves its findings open until you mark them fixed."
         >
           <Button
             variant="outline"
             onClick={() => markAllRead.mutate()}
-            disabled={markAllRead.isPending || !alerts?.some(a => !a.isRead)}
+            disabled={
+              markAllRead.isPending || markingId !== null || !alerts?.some((a) => !a.isRead)
+            }
           >
-            <Check className="mr-2 h-4 w-4" />
-            Mark All Read
+            <Check className="h-4 w-4" />
+            Mark all as read
           </Button>
         </PageHeader>
 
-        <Card>
+        <Card className="overflow-hidden">
           <div className="divide-y divide-border">
-            {isError ? <p role="alert" className="p-4">Alerts unavailable. <Button onClick={() => void refetch()}>Retry</Button></p> : isLoading ? (
+            {isError ? (
+              <p role="alert" className="flex flex-wrap items-center justify-between gap-2 p-5">
+                Alerts unavailable. <Button onClick={() => void refetch()}>Retry</Button>
+              </p>
+            ) : isLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="p-4 flex gap-4">
                   <Skeleton className="h-8 w-8 rounded-full" />
@@ -80,47 +92,57 @@ export function AlertsPage() {
               ))
             ) : alerts && alerts.length > 0 ? (
               alerts.map((alert) => (
-                <div key={alert.id} className={`p-4 flex gap-4 transition-colors hover:bg-muted/30 ${!alert.isRead ? 'bg-primary/5' : ''}`}>
-                  <div className={`mt-1 h-8 w-8 rounded-full flex flex-shrink-0 items-center justify-center
-                    ${alert.severity === 'critical' ? 'bg-destructive/10 text-destructive' :
-                      alert.severity === 'high' ? 'bg-orange-500/10 text-orange-500' :
-                      'bg-muted text-muted-foreground'}`}>
+                <article
+                  key={alert.id}
+                  className={`flex items-start gap-4 p-4 sm:p-6 ${alert.isRead ? "" : "bg-primary/5"}`}
+                >
+                  <div
+                    aria-hidden="true"
+                    className="hidden size-9 shrink-0 items-center justify-center rounded-full border bg-card text-primary sm:flex"
+                  >
                     {getIcon(alert.type)}
                   </div>
-                  <div className="flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <h4 className={`text-sm font-semibold ${!alert.isRead ? 'text-foreground' : 'text-muted-foreground'}`}>
-                        {alert.title}
-                      </h4>
+                  <div className="min-w-0 flex-1 space-y-2 [overflow-wrap:anywhere]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!alert.isRead && (
+                        <span className="size-2 rounded-full bg-primary">
+                          <span className="sr-only">Unread</span>
+                        </span>
+                      )}
+                      <h2 className="min-w-0 text-base font-semibold">{alert.title}</h2>
                       <SeverityBadge severity={alert.severity} size="sm" />
                     </div>
-                    <p className={`text-sm mt-1 ${!alert.isRead ? 'text-muted-foreground' : 'text-muted-foreground/70'}`}>
-                      {alert.message}
-                    </p>
-                    <p className="text-xs text-muted-foreground/60 mt-2">
-                      {new Date(alert.createdAt).toLocaleString()}
-                    </p>
-                  </div>
-                  {!alert.isRead && (
-                    <div className="flex flex-col items-center gap-1.5 flex-shrink-0 ml-1">
-                      <div className="h-2 w-2 rounded-full bg-primary" />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-[10px] h-6 px-2 text-muted-foreground hover:text-foreground"
-                        disabled={markingId === alert.id}
-                        onClick={() => handleMarkRead(alert.id)}
-                      >
-                        {markingId === alert.id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Mark read"}
-                      </Button>
+                    <p className="text-sm leading-relaxed text-muted-foreground">{alert.message}</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <time dateTime={alert.createdAt} className="text-xs text-muted-foreground">
+                        {new Date(alert.createdAt).toLocaleString(undefined, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </time>
+                      {!alert.isRead && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={markingId !== null || markAllRead.isPending}
+                          onClick={() => handleMarkRead(alert.id)}
+                        >
+                          {markingId === alert.id ? (
+                            <Loader2 className="animate-spin" />
+                          ) : (
+                            <Check />
+                          )}
+                          Mark read
+                        </Button>
+                      )}
                     </div>
-                  )}
-                </div>
+                  </div>
+                </article>
               ))
             ) : (
               <div className="text-center py-12 text-muted-foreground">
-                <Bell className="mx-auto h-10 w-10 opacity-20 mb-3" />
-                <p>No alerts at this time.</p>
+                <Bell className="mx-auto size-7 mb-3" />
+                <p>No alerts yet.</p>
               </div>
             )}
           </div>

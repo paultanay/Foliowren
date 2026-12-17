@@ -3,6 +3,7 @@ import {
   type Scan, type ScanFinding,
 } from "@business-shield/api-client-react";
 import { Card } from "./ui/card";
+import { categoryLabel } from "./shared/SeverityBadge";
 
 function sameScope(a: Scan, b: Scan) {
   return !!a.scopeHash && !!a.scannerVersion &&
@@ -22,9 +23,9 @@ export function ScanComparison({ scan, findings }: { scan: Scan; findings: ScanF
   }
   if (history.isLoading || (prior && !previous.data)) return <p role="status">Loading comparison…</p>;
   if (!scan.scopeHash || !scan.scannerVersion) {
-    return <p className="text-muted-foreground">This older result has no record of the rules applied. Run a new scan to set a comparison baseline.</p>;
+    return <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">This older result has no record of the rules applied. Run a new scan to set a comparison baseline.</p>;
   }
-  if (!prior || !previous.data) return <p className="text-muted-foreground">No earlier scan matched this page, coverage and scanner version. Run these checks again after your next release.</p>;
+  if (!prior || !previous.data) return <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">No earlier scan matched this page, coverage and scanner version. Run these checks again after your next release.</p>;
   if (previous.data.length !== prior.findingsCount || findings.length !== scan.findingsCount) {
     return <p role="alert">Comparison unavailable. One of the scans has incomplete evidence.</p>;
   }
@@ -37,7 +38,7 @@ export function ScanComparison({ scan, findings }: { scan: Scan; findings: ScanF
     { title: "Still detected", checks: [...after].filter(f => before.has(f)) },
     { title: "No longer detected", checks: [...before].filter(f => !after.has(f)) },
   ];
-  const note = "Compared by category and finding title. The same checks ran on the same page. A missing signal can also reflect a content change. Verify fixes manually.";
+  const note = "We match findings by category and title for the same page and checks. Content changes can hide findings. Verify fixes manually.";
   const comparison = {
     websiteId: scan.websiteId, categories: scan.scanTypes, note,
     scannerVersion: scan.scannerVersion, scopeHash: scan.scopeHash,
@@ -47,17 +48,17 @@ export function ScanComparison({ scan, findings }: { scan: Scan; findings: ScanF
   return (
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold">Changes since scan #{prior.id}</h2>
-        <a className="text-sm underline underline-offset-4" download={"comparison-" + prior.id + "-" + scan.id + ".json"}
+        <h2 className="font-serif text-2xl">Changes since scan #{prior.id}</h2>
+        <a className="text-sm text-primary underline underline-offset-4" download={"comparison-" + prior.id + "-" + scan.id + ".json"}
           href={"data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(comparison, null, 2))}>
           Download comparison
         </a>
       </div>
-      <div className="grid gap-5 sm:grid-cols-3">
-        {groups.map(group => <section key={group.title}>
+      <div className="grid gap-4 border-y py-4 sm:grid-cols-3 sm:divide-x">
+        {groups.map(group => <section key={group.title} className="min-w-0 [overflow-wrap:anywhere] sm:pl-4 sm:first:pl-0">
           <h3 className="text-sm font-medium">{group.title} · {group.checks.length}</h3>
           <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
-            {group.checks.map(name => <li key={name}>{name}</li>)}
+            {group.checks.map(name => <li key={name}>{name.replace(/^\w+/, categoryLabel)}</li>)}
           </ul>
         </section>)}
       </div>
