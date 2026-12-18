@@ -179,6 +179,24 @@ export const ScanFindingSeverity = {
   info: 'info',
 } as const;
 
+/**
+ * Affected element count and sanitized examples. Absent on older findings and page-wide checks.
+ * @nullable
+ */
+export type ScanFindingEvidence = {
+  /** @minimum 1 */
+  total: number;
+  /** @maxItems 25 */
+  samples: ({
+  element: string;
+  /**
+     * Identifier within this rule, or null when the example cannot be matched reliably.
+     * @nullable
+     */
+  key: string | null;
+})[];
+} | null;
+
 export interface ScanFinding {
   id: number;
   scanId: number;
@@ -194,6 +212,11 @@ export interface ScanFinding {
   wcagCriteria?: string | null;
   /** @nullable */
   element?: string | null;
+  /**
+     * Affected element count and sanitized examples. Absent on older findings and page-wide checks.
+     * @nullable
+     */
+  evidence?: ScanFindingEvidence;
   isFixed?: boolean;
   createdAt: string;
 }

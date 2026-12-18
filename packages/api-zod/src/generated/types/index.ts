@@ -45,6 +45,7 @@ export * from './riskCategory';
 export * from './scan';
 export * from './scanFinding';
 export * from './scanFindingCategory';
+export * from './scanFindingEvidence';
 export * from './scanFindingSeverity';
 export * from './scanStatus';
 export * from './scanTriggerInput';

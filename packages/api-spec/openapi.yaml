@@ -865,6 +865,26 @@ components:
           type: ["string", "null"]
         element:
           type: ["string", "null"]
+        evidence:
+          description: Affected element count and sanitized examples. Absent on older findings and page-wide checks.
+          type: ["object", "null"]
+          required: [total, samples]
+          properties:
+            total:
+              type: integer
+              minimum: 1
+            samples:
+              type: array
+              maxItems: 25
+              items:
+                type: object
+                required: [element, key]
+                properties:
+                  element:
+                    type: string
+                  key:
+                    description: Identifier within this rule, or null when the example cannot be matched reliably.
+                    type: ["string", "null"]
         isFixed:
           type: boolean
         createdAt:

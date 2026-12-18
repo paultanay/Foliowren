@@ -193,6 +193,11 @@ export const ListFindingsParams = zod.object({
   "id": zod.coerce.number()
 })
 
+
+export const listFindingsResponseEvidenceSamplesMax = 25;
+
+
+
 export const ListFindingsResponseItem = zod.object({
   "id": zod.number(),
   "scanId": zod.number(),
@@ -204,6 +209,13 @@ export const ListFindingsResponseItem = zod.object({
   "codeSnippet": zod.string().nullish(),
   "wcagCriteria": zod.string().nullish(),
   "element": zod.string().nullish(),
+  "evidence": zod.object({
+  "total": zod.number().min(1),
+  "samples": zod.array(zod.object({
+  "element": zod.string(),
+  "key": zod.string().nullable().describe('Identifier within this rule, or null when the example cannot be matched reliably.')
+})).max(listFindingsResponseEvidenceSamplesMax)
+}).nullish().describe('Affected element count and sanitized examples. Absent on older findings and page-wide checks.'),
   "isFixed": zod.boolean().optional(),
   "createdAt": zod.string()
 })
@@ -220,6 +232,11 @@ export const MarkFindingFixedParams = zod.object({
   "id": zod.coerce.number().min(1)
 })
 
+
+export const markFindingFixedResponseEvidenceSamplesMax = 25;
+
+
+
 export const MarkFindingFixedResponse = zod.object({
   "id": zod.number(),
   "scanId": zod.number(),
@@ -231,6 +248,13 @@ export const MarkFindingFixedResponse = zod.object({
   "codeSnippet": zod.string().nullish(),
   "wcagCriteria": zod.string().nullish(),
   "element": zod.string().nullish(),
+  "evidence": zod.object({
+  "total": zod.number().min(1),
+  "samples": zod.array(zod.object({
+  "element": zod.string(),
+  "key": zod.string().nullable().describe('Identifier within this rule, or null when the example cannot be matched reliably.')
+})).max(markFindingFixedResponseEvidenceSamplesMax)
+}).nullish().describe('Affected element count and sanitized examples. Absent on older findings and page-wide checks.'),
   "isFixed": zod.boolean().optional(),
   "createdAt": zod.string()
 })
