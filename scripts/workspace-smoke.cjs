@@ -17,6 +17,13 @@ async function run() {
     const site = { id: 8, name: "Shop", url: "https://shop.example.com", status: "active", riskScore: 0, complianceScore: 100 };
     const scan = { id: 4, websiteId: 8, createdAt, scannerVersion:"1", scopeHash:"same", documentHash:"new", status: "completed", scanTypes: ["security","seo"], findingsCount: 1 };
     const finding = { id: 18, scanId: 4, category: "seo", severity: "low", title: "Description missing", description: "Review the meta description." };
+    const imageFinding = (scanId, src) => ({
+      ...finding, id: scanId + 30, scanId, category: "accessibility", title: "Images missing alt attributes",
+      evidence: { total: 1, samples: [{ element: `<img src="${src}">`, key: src }] },
+    });
+    const priorImage = imageFinding(5, "pack.jpg");
+    const newImage = imageFinding(6, "jacket.jpg");
+    const current = { ...scan, id: 6, scannerVersion: "2", scanTypes: ["accessibility"] };
     const monitored = {...site, url: site.url + "/" + "x".repeat(128), monitoringEnabled: false, scanFrequency: "weekly"};
     let polls = 0;
     let scope = "same";
@@ -45,8 +52,12 @@ async function run() {
         "/websites/8":site,
         "/websites/8/monitoring":{enabled:false,frequency:"weekly"},
         "/websites/8/scans":route.request().method() === "POST" ? scan : [
+          current, { ...current, id: 5, documentHash: "before" },
           scan, {...scan,id:3,scanTypes:["security"]}, {...scan,id:2,status:"failed"}, {...scan,id:1,scopeHash:scope,documentHash:"old"}
         ],
+        "/scans/6": current,
+        "/scans/6/findings": [newImage],
+        "/scans/5/findings": [priorImage],
         "/scans/4": polls === 1 ? {...scan,status:"running"} : scan,
         "/scans/1/findings":[{...finding,scanId:1,id:4,title:"Prior finding"}],
         "/scans/4/findings":[{...finding,isFixed:fixed}],
@@ -87,6 +98,33 @@ async function run() {
       await page.getByText("No earlier scan matched", {exact:false}).waitFor();
       assert.equal(await page.getByText("Download comparison").count(),0);
     }
+    await open("/websites/8/scans/6");
+    await visible("Changes since scan #5");
+    const region = page.getByRole("region", { name: "Element changes" });
+    const elements = name => region.getByRole("list", { name, exact: true });
+    await elements("New").getByText('jacket.jpg', { exact: false }).waitFor();
+    await elements("No longer detected").getByText('pack.jpg', { exact: false }).waitFor();
+    assert.equal(await elements("Still detected").count(), 0);
+    await visible("1 affected element");
+    const jsonDownload = page.waitForEvent("download");
+    await page.getByText("Download comparison").click();
+    const { elementChanges: [changed] } = JSON.parse(await readFile(await (await jsonDownload).path(), "utf8"));
+    assert.deepEqual(changed.new, newImage.evidence.samples);
+    assert.deepEqual(changed.noLongerDetected, priorImage.evidence.samples);
+    assert.equal(changed.needsReview, false);
+    const htmlDownload = page.waitForEvent("download");
+    await page.getByRole("button", {name:"Save HTML report"}).click();
+    const htmlFile = await htmlDownload;
+    assert.equal(htmlFile.suggestedFilename(), "comparison-5-6.html");
+    const html = await readFile(await htmlFile.path(), "utf8");
+    assert.match(html, /&lt;img src="jacket.jpg"&gt;/);
+    assert.match(html, /&lt;img src="pack.jpg"&gt;/);
+    assert.doesNotMatch(html, /<img/);
+    priorImage.evidence.samples[0].key = null;
+    await page.reload();
+    await region.getByText("Needs review.", {exact:true}).waitFor();
+    assert.equal(await elements("New").count(), 0);
+    assert(await page.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth));
     await open("/websites/8/scans/2");
     await visible("Scan failed");
     await visible("Unable to scan sample");
