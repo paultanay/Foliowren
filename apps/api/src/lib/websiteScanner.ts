@@ -1,6 +1,7 @@
-import { collectWebsiteEvidence } from "./websiteEvidence";
+import { collectWebsiteEvidence, type FindingEvidence } from "./websiteEvidence";
 import { resolveCoverageProfile, type CoverageProfile } from "./complianceCoverage";
 
+export type { FindingEvidence };
 export type FindingCategory = "accessibility" | "ssl" | "security" | "privacy" | "seo" | "performance" | "legal";
 export type FindingSeverity = "critical" | "high" | "medium" | "low" | "info";
 
@@ -12,6 +13,7 @@ export type ScannerFinding = {
   recommendation: string;
   wcagCriteria?: string | null;
   element?: string | null;
+  evidence?: FindingEvidence;
   codeSnippet?: string | null;
 };
 
@@ -181,7 +183,8 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
       description: "At least one image is missing an alt attribute, so assistive technologies may not receive equivalent content.",
       recommendation: "Add descriptive alt text to informative images and alt=\"\" for decorative images.",
       wcagCriteria: "WCAG 2.2 - 1.1.1 Non-text Content",
-      element: imageWithoutAlt,
+      evidence: imageWithoutAlt,
+      element: imageWithoutAlt.samples[0].element,
     });
   }
 
@@ -194,7 +197,8 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
       description: "At least one form control is missing a visible label or accessible name.",
       recommendation: "Associate controls with visible labels using for/id, wrapping label elements, or an accessible aria-label.",
       wcagCriteria: "WCAG 2.2 - 1.3.1 Info and Relationships",
-      element: unlabeledControl,
+      evidence: unlabeledControl,
+      element: unlabeledControl.samples[0].element,
     });
   }
 
@@ -206,7 +210,9 @@ export function analyzeWebsiteDocument(input: WebsiteDocumentInput): WebsiteScan
       title: "Mixed-content script detected",
       description: "The scanned HTML references an HTTP script on an HTTPS page. Browsers may block the script.",
       recommendation: "Load all scripts over HTTPS and pin trusted third-party scripts where possible.",
-      codeSnippet: mixedScript,
+      evidence: mixedScript,
+      element: mixedScript.samples[0].element,
+      codeSnippet: mixedScript.samples[0].element,
     });
   }
 
@@ -273,6 +279,7 @@ export function toInsertScanFindings(scanId: number, findings: ScannerFinding[])
     recommendation: finding.recommendation,
     wcagCriteria: finding.wcagCriteria ?? null,
     element: finding.element ?? null,
+    ...(finding.evidence && { evidence: finding.evidence }),
     codeSnippet: finding.codeSnippet ?? null,
     isFixed: false,
   }));
