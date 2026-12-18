@@ -1,23 +1,60 @@
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
 
 type Attrs = Map<string, string>;
-type Control = { tag: string; attrs: Attrs };
+type Control = { tag: string; attrs: Attrs; inLabel?: boolean };
 
-// Evidence is displayed as text. Never persist an entire tag, inline handler,
-// input value, or URL query from a page.
-function snippet(tag: string, attrs: Attrs) {
-  const allowed = tag === "img" || tag === "script" ? ["src"] : ["name", "type"];
-  let result = "<" + tag;
-  for (const name of allowed) {
-    let value = attrs.get(name);
-    if (!value) continue;
-    if (name === "src") {
-      value = value.split(/[?#]/, 1)[0];
-      if (value.includes("@") || /^(data|blob):/i.test(value)) continue;
-    }
-    result += ` ${name}="${value.slice(0, 120).replace(/[<>"\x00-\x1f]/g, "")}"`;
+export type FindingEvidence = {
+  total: number;
+  samples: { element: string; key: string | null }[];
+};
+
+const SAMPLE_LIMIT = 25;
+const CREDENTIAL_MARKER = /(?:^|[^a-z0-9])(?:api[-_]?key|token|secret|signature|sessionid|password)[^a-z0-9]/i;
+const INPUT_TYPES = new Set([
+  "checkbox", "color", "date", "datetime-local", "email", "file", "month", "number",
+  "password", "radio", "range", "search", "tel", "text", "time", "url", "week",
+]);
+
+// Reconstruct a snippet from a small allowlist. Never store a partial identifier,
+// form value, handler, URL credentials, query, fragment or non-HTTP scheme.
+function safeIdentifier(attribute: "src" | "name", raw: string): string | null {
+  const value = attribute === "src" ? raw.split(/[?#]/, 1)[0] : raw;
+  if (!value || value.length > 120) return null;
+  // Err on the side of hiding opaque tokens, even if some are just asset hashes.
+  if (/[\w-]{32,}/.test(value) || CREDENTIAL_MARKER.test(value)) return null;
+  if (attribute === "name") return /^[\w.[\]-]+$/.test(value) ? value : null;
+  return /^(?:(?:https?:)?\/\/[\w.-]+(?::\d+)?(?=\/|$))?[\w./~-]*$/i.test(value) ? value : null;
+}
+
+function ruleEvidence(attribute: "src" | "name") {
+  const counts = new Map<string, number>();
+  const samples: FindingEvidence["samples"] = [];
+  let total = 0;
+
+  function observe(tag: string, attrs: Attrs, affected: boolean) {
+    // Even passing elements and occurrences after the cap can make a key ambiguous.
+    const key = safeIdentifier(attribute, attrs.get(attribute) ?? "");
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (!affected) return;
+    total++;
+    if (samples.length >= SAMPLE_LIMIT) return;
+    let element = "<" + tag;
+    if (key) element += ` ${attribute}="${key}"`;
+    const type = attrs.get("type")?.toLowerCase();
+    if (tag === "input" && type && INPUT_TYPES.has(type)) element += ` type="${type}"`;
+    element += tag === "script" ? "></script>" : ">";
+    samples.push({ element, key });
   }
-  return result + (tag === "script" ? "></script>" : ">");
+
+  function result(): FindingEvidence | undefined {
+    if (!total) return;
+    for (const sample of samples) {
+      if (sample.key && counts.get(sample.key) !== 1) sample.key = null;
+    }
+    return { total, samples };
+  }
+
+  return { observe, result };
 }
 
 type Frame = {
@@ -34,8 +71,9 @@ export function collectWebsiteEvidence(html: string) {
   const controls: Control[] = [];
   const links: string[][] = [];
   const buttons: string[][] = [];
-  let imageWithoutAlt: string | undefined;
-  let mixedScript: string | undefined;
+  const images = ruleEvidence("src");
+  const scripts = ruleEvidence("src");
+  const unlabeled = ruleEvidence("name");
   let hasDescription = false;
 
   while (stack.length) {
@@ -48,11 +86,11 @@ export function collectWebsiteEvidence(html: string) {
       const tag = node.tagName;
       const attrs = new Map(node.attrs.map(({ name, value }) => [name, value.trim()]));
       if (tag === "script") {
-        if (/^http:\/\//i.test(attrs.get("src") ?? "")) mixedScript ??= snippet(tag, attrs);
+        scripts.observe(tag, attrs, /^http:\/\//i.test(attrs.get("src") ?? ""));
         continue;
       }
       if (tag === "style" || tag === "template") continue;
-      if (tag === "img" && !attrs.has("alt")) imageWithoutAlt ??= snippet(tag, attrs);
+      if (tag === "img") images.observe(tag, attrs, !attrs.has("alt"));
       if (tag === "meta" && attrs.get("name")?.toLowerCase() === "description" && attrs.get("content")) {
         hasDescription = true;
       }
@@ -61,7 +99,7 @@ export function collectWebsiteEvidence(html: string) {
         if (target) labels.add(target);
         else inLabel = true;
       }
-      if (!inLabel && ["input", "textarea", "select"].includes(tag)) controls.push({ tag, attrs });
+      if (["input", "textarea", "select"].includes(tag)) controls.push({ tag, attrs, inLabel });
       if ((tag === "a" && attrs.has("href")) || tag === "button") {
         text = [attrs.get("aria-label") ?? "", attrs.get("href") ?? ""];
         if (tag === "a") links.push(text);
@@ -73,17 +111,18 @@ export function collectWebsiteEvidence(html: string) {
     }
   }
 
-  const unlabeled = controls.find(({ attrs }) => {
+  for (const { tag, attrs, inLabel } of controls) {
     const type = attrs.get("type")?.toLowerCase() ?? "";
-    if (["hidden", "submit", "button", "reset", "image"].includes(type)) return false;
-    return !attrs.get("aria-label") && !attrs.get("aria-labelledby") && !labels.has(attrs.get("id") ?? "");
-  });
+    const exempt = ["hidden", "submit", "button", "reset", "image"].includes(type);
+    const labeled = inLabel || attrs.get("aria-label") || attrs.get("aria-labelledby") || labels.has(attrs.get("id") ?? "");
+    unlabeled.observe(tag, attrs, !exempt && !labeled);
+  }
   const linkTexts = links.map((parts) => parts.join(" ").replace(/\s+/g, " "));
   return {
     hasDescription,
-    imageWithoutAlt,
-    mixedScript,
-    unlabeledControl: unlabeled && snippet(unlabeled.tag, unlabeled.attrs),
+    imageWithoutAlt: images.result(),
+    mixedScript: scripts.result(),
+    unlabeledControl: unlabeled.result(),
     hasPrivacyLink: linkTexts.some((link) => /privacy|data[ -]protection/i.test(link)),
     hasOptOutLink: linkTexts.some((link) => /do not sell|do not share|limit use of sensitive|privacy choices/i.test(link)),
     hasCookieControls: linkTexts.some((link) => /cookie|consent/i.test(link)) ||

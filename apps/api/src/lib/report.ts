@@ -1,10 +1,20 @@
 import type { Scan, ScanFinding, Website } from "@business-shield/db";
 
 type Finding = Pick<ScanFinding,
-  "id" | "severity" | "category" | "title" | "description" | "recommendation" | "wcagCriteria" | "isFixed"
+  "id" | "severity" | "category" | "title" | "description" | "recommendation" | "wcagCriteria" | "isFixed" | "evidence"
 >;
 
 const priorities = ["critical", "high", "medium", "low", "info"];
+
+function affectedElements(evidence: Finding["evidence"]) {
+  if (!evidence) return [];
+  const { total, samples } = evidence;
+  const limit = samples.length < total ? ` · Showing ${samples.length} of ${total}` : "";
+  return [
+    `${total} affected element${total === 1 ? "" : "s"}${limit}`,
+    ...samples.map(({ element }, index) => `  ${index + 1}. ${element}`),
+  ];
+}
 
 function siteLabel(url: string) {
   try {
@@ -47,12 +57,16 @@ export function buildReport(
         item.description,
         item.wcagCriteria,
         item.recommendation && `Next step - ${item.recommendation}`,
+        ...affectedElements(item.evidence),
       ].filter(Boolean).join("\n"));
     }
   }
   if (fixed.length) {
     sections.push("MARKED FIXED · Verify these changes in a new scan.");
-    sections.push(fixed.map((item) => `#${item.id} · ${item.severity} · ${item.title}`).join("\n"));
+    sections.push(fixed.flatMap((item) => [
+      `#${item.id} · ${item.severity} · ${item.title}`,
+      ...affectedElements(item.evidence),
+    ]).join("\n"));
   }
   if (!count) sections.push("No findings recorded. Review other pages and interactions manually.");
 

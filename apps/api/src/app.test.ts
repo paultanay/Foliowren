@@ -156,11 +156,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP and Postgres", () => {
     const document = {
       finalUrl: site.url, status: 200,
       headers: { "content-security-policy": "default-src 'self'", "strict-transport-security": "max-age=31536000" },
-      html: '<meta name="description" content="A shop"><img src="pack.jpg">',
+      html: '<meta name="description" content="A shop"><img src="pack.jpg?token=omit-me"><img src="coat.jpg">',
     };
     vi.mocked(fetchWebsiteDocument)
       .mockResolvedValueOnce(document)
-      .mockResolvedValueOnce({ ...document, html: document.html.replace("img ", 'img alt="Trail pack" ') })
+      .mockResolvedValueOnce({ ...document, html: document.html.replaceAll("img ", 'img alt="" ') })
       .mockResolvedValueOnce(document);
     const { body: { key } } = await api("/developer/keys", "POST", { name: "Release" }, other);
     const call = (path: string, method = "GET", data?: unknown) => api(path, method, data, "", key);
@@ -175,10 +175,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP and Postgres", () => {
       return (await call(url)).body;
     }
     const first = await scan(["full"]);
-    expect(first).toMatchObject({ findingsCount: 1, isFull: true });
+    expect(first).toMatchObject({ findingsCount: 1, isFull: true, scannerVersion: "2" });
     const [finding] = (await call("/scans/" + first.id + "/findings")).body;
     expect(finding.category).toBe("accessibility");
-    expect((await call("/findings/" + finding.id + "/fix", "PATCH")).body.isFixed).toBe(true);
+    expect(finding.evidence).toMatchObject({
+      total: 2,
+      samples: [{ element: '<img src="pack.jpg">' }, { element: '<img src="coat.jpg">' }],
+    });
+    expect(JSON.stringify(finding)).not.toContain("omit-me");
+    expect((await api("/scans/" + first.id + "/findings")).status).toBe(404);
+    const marked = await call("/findings/" + finding.id + "/fix", "PATCH");
+    expect(marked.body).toMatchObject({ isFixed: true, evidence: finding.evidence });
+    const archived = await call("/scans/" + first.id + "/report", "POST");
+    expect(archived.status).toBe(201);
+    expect(archived.body.recommendations).toContain("2 affected elements");
+    expect(archived.body.recommendations).toContain("coat.jpg");
+    expect(archived.body.recommendations).not.toContain("omit-me");
     expect((await call(base)).body.riskScore).toBeGreaterThan(0);
     const second = await scan(["full"]);
     expect(second).toMatchObject({ scopeHash: first.scopeHash, findingsCount: 0, riskScore: 0 });

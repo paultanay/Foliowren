@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ScanFindingCategory } from './scanFindingCategory';
+import type { ScanFindingEvidence } from './scanFindingEvidence';
 import type { ScanFindingSeverity } from './scanFindingSeverity';
 
 export interface ScanFinding {
@@ -23,6 +24,11 @@ export interface ScanFinding {
   wcagCriteria?: string | null;
   /** @nullable */
   element?: string | null;
+  /**
+     * Affected element count and sanitized examples. Absent on older findings and page-wide checks.
+     * @nullable
+     */
+  evidence?: ScanFindingEvidence;
   isFixed?: boolean;
   createdAt: string;
 }

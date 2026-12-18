@@ -5,7 +5,7 @@ import { fetchWebsiteDocument, ScanDocumentError } from "./websiteDocument";
 import { analyzeWebsiteDocument, resolveScanTypes, toInsertScanFindings } from "./websiteScanner";
 
 // Bump when check semantics, finding titles or scoring change.
-const scannerVersion = "1";
+const scannerVersion = "2";
 
 function fingerprint(values: unknown[]) {
   return createHash("sha256").update(JSON.stringify(values)).digest("hex");

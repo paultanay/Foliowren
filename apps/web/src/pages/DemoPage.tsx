@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { ArrowLeft, CheckCircle2, Download, RotateCcw } from "lucide-react";
 import { PublicHeader } from "@/components/PublicHeader";
 import { Button } from "@/components/ui/button";
+import { compareFindings } from "@/lib/compareFindings";
 import pack from "@/components/landing/trail-pack.svg";
 import { analyzeWebsiteDocument } from "../../../api/src/lib/websiteScanner";
 
@@ -13,13 +14,14 @@ const updates = [
   ["Write a search description", '<meta name="description" content="Shop our 22 L hiking pack.">'],
 ] as const;
 
-function scan(selected: number[]) {
+function scan(selected: number[], removeJacketAlt = false) {
   const [alt, privacy, csp, description] = updates.map(([, value], i) => selected.includes(i) ? value : "");
   const headers: Record<string, string> = { "strict-transport-security": "max-age=31536000" };
   if (csp) headers["content-security-policy"] = csp.split(": ")[1];
   const html = [
     "<!doctype html>", '<html lang="en">', "<head><title>Trail pack</title>",
     description, "</head><body>", "<h1>Trail pack</h1>", '<img src="pack.jpg" ' + alt + ">",
+    removeJacketAlt ? '<img src="jacket.jpg">' : '<img src="jacket.jpg" alt="Green rain jacket">',
     privacy, '<a href="/cookies">Cookie settings</a>', "</body></html>",
   ].filter(Boolean).join("\n");
   const input = { html, headers, country: "DE", status: 200, url: "https://shop.example.com/pack" };
@@ -30,11 +32,13 @@ const original = scan([]);
 
 export default function DemoPage({ authEnabled }: { authEnabled: boolean }) {
   const [selected, setSelected] = useState<number[]>([]);
-  const current = scan(selected);
+  const [removeJacketAlt, setRemoveJacketAlt] = useState(false);
+  const current = scan(selected, removeJacketAlt);
+  const { elementChanges } = compareFindings(original.findings, current.findings);
   const removed = original.findings.filter(finding => !current.findings.some(f => f.title === finding.title));
   const report = JSON.stringify({
     sample: true, scope: "Fictional page, simulated response. No live requests or certification.",
-    before: original, after: current, checksNoLongerFlagged: removed.map(f => f.title),
+    before: original, after: current, elementChanges, checksNoLongerFlagged: removed.map(f => f.title),
   }, null, 2);
 
   return (
@@ -60,7 +64,7 @@ export default function DemoPage({ authEnabled }: { authEnabled: boolean }) {
             </div>
             <div className="mt-5 flex items-center justify-between">
               <h3 className="font-semibold">Proposed changes</h3>
-              <button disabled={!selected.length} onClick={() => setSelected([])} className="flex min-h-11 items-center gap-1.5 text-sm text-primary disabled:text-muted-foreground">
+              <button disabled={!selected.length && !removeJacketAlt} onClick={() => { setSelected([]); setRemoveJacketAlt(false); }} className="flex min-h-11 items-center gap-1.5 text-sm text-primary disabled:text-muted-foreground">
                 <RotateCcw size={14} /> Reset
               </button>
             </div>
@@ -73,6 +77,13 @@ export default function DemoPage({ authEnabled }: { authEnabled: boolean }) {
                 </span>
               </label>
             ))}
+            <div className="mb-5 rounded-lg bg-muted p-4 text-sm">
+              <p className="font-semibold">Try a regression</p>
+              <p className="mt-1 mb-3 leading-6 text-muted-foreground">Fix the pack image, then remove the description from a second image. Watch which file gets flagged.</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => setRemoveJacketAlt(!removeJacketAlt)}>
+                {removeJacketAlt ? "Restore jacket alt text" : "Remove jacket alt text"}
+              </Button>
+            </div>
             <details className="border-t pt-4 text-sm">
               <summary className="font-semibold text-primary">View sample response</summary>
               <pre className="mt-3 rounded-lg bg-muted p-4 text-xs leading-5 break-all whitespace-pre-wrap">{Object.entries(current.input.headers).map(([k,v]) => k + ": " + v).join("\n") + "\n\n" + current.input.html}</pre>
@@ -94,6 +105,13 @@ export default function DemoPage({ authEnabled }: { authEnabled: boolean }) {
                 <p className="eyebrow">{f.category} · {f.severity}</p>
                 <h3 className="my-1 font-semibold">{f.title}</h3>
                 <p className="text-sm leading-6 text-muted-foreground">{f.recommendation}</p>
+                {removeJacketAlt && f.evidence && elementChanges.map(change => (
+                  <ul className="mt-3 space-y-1 rounded-lg bg-muted p-3 text-sm font-medium" key={change.check}>
+                    {change.new.map(item => <li key={item.key}>New · {item.key}</li>)}
+                    {change.stillDetected.map(item => <li key={item.key}>Still detected · {item.key}</li>)}
+                    {change.noLongerDetected.map(item => <li key={item.key} className="text-primary">No longer detected · {item.key}</li>)}
+                  </ul>
+                ))}
               </div>)}
               {removed.map(f => <p key={f.title} className="flex items-center gap-2 py-4 text-sm text-primary"><CheckCircle2 size={18} className="shrink-0" />Cleared · {f.title}</p>)}
               <div className="py-5">

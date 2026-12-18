@@ -228,6 +228,91 @@ describe("static page evidence", () => {
     expect(JSON.stringify(findings)).not.toContain("secret");
     expect(findings.find((row) => row.element?.includes("input"))?.element).toBe('<input name="email">');
   });
+
+  it("counts affected elements in document order and scores each rule once", () => {
+    const { findings, scores } = scan(`
+      <img src="/one.png?v=123"><img src="/ok.png" alt=""><img src="/two.png#icon">
+      <input name="email"><input id="ok"><label for="ok">OK</label>
+      <textarea name="comment"></textarea><select name="city"></select>
+      <script src="http://cdn.test/a.js"></script><script src="https://cdn.test/b.js"></script>
+      <script src="http://cdn.test/c.js?v=123"></script>
+    `);
+    expect(scores).toEqual(scan(BASE_HTML).scores);
+    const rows = toInsertScanFindings(42, findings).filter((row) => row.evidence);
+    expect(rows.map((row) => row.evidence)).toEqual([
+      { total: 2, samples: [
+        { element: '<img src="/one.png">', key: "/one.png" },
+        { element: '<img src="/two.png">', key: "/two.png" },
+      ] },
+      { total: 3, samples: [
+        { element: '<input name="email">', key: "email" },
+        { element: '<textarea name="comment">', key: "comment" },
+        { element: '<select name="city">', key: "city" },
+      ] },
+      { total: 2, samples: [
+        { element: '<script src="http://cdn.test/a.js"></script>', key: "http://cdn.test/a.js" },
+        { element: '<script src="http://cdn.test/c.js"></script>', key: "http://cdn.test/c.js" },
+      ] },
+    ]);
+    for (const row of rows) expect(row.element).toBe(row.evidence!.samples[0].element);
+    expect(rows[2].codeSnippet).toBe(rows[2].element);
+  });
+
+  it("bounds each sample independently and checks uniqueness beyond the sample limit", () => {
+    const html = Array.from({ length: 30 }, (_, i) => `
+      <img src="/${i}"><input name="field${i}"><script src="http://cdn.test/${i}"></script>
+    `).join("");
+    const { findings } = scan(html + `
+      <img src="/0?again" alt=""><label>First <input name="field0"></label>
+      <script src="http://cdn.test/0?again"></script>
+    `);
+    const all = findings.flatMap((row) => row.evidence ?? []);
+    expect(all.map(({ total }) => total)).toEqual([30, 30, 31]);
+    for (const { samples } of all) {
+      expect(samples).toHaveLength(25);
+      expect(samples[0].key).toBeNull();
+      expect(samples[24].key).toMatch(/24$/);
+    }
+  });
+
+  it("keeps stable keys after reordering and withholds ambiguous or missing keys", () => {
+    const keys = (html: string) => scan(html).findings.flatMap((row) =>
+      row.evidence?.samples.map(({ key }) => key) ?? [],
+    );
+    expect(keys('<img src="/a?x"><img src="/b">')).toEqual(["/a", "/b"]);
+    expect(keys('<img src="/b"><img src="/a?y">')).toEqual(["/b", "/a"]);
+    expect(keys(`
+      <img><img src="/a?x"><img src="/a?y">
+      <input type="email"><input name="same"><input name="same" aria-label="Label">
+    `)).toEqual([null, null, null, null, null]);
+  });
+
+  it("omits unsafe identifiers and never stores partial keys, values, handlers or inline script content", () => {
+    const { findings } = scan(`
+      <img src="data:text/plain,secret"><img src="javascript:secret()">
+      <img src="/${"x".repeat(121)}" onerror="secret()">
+      <input name="user@secret.test" type="text" value="secret">
+      <input name="email&#34;secret" onchange="secret()">
+      <script src="http://user:secret@cdn.test/a.js">secret()</script>
+    `);
+    const rows = toInsertScanFindings(42, findings);
+    expect(JSON.stringify(rows)).not.toMatch(/secret|x{120}/);
+    expect(rows.flatMap((row) => row.evidence?.samples.map(({ key }) => key) ?? []))
+      .toEqual([null, null, null, null, null, null]);
+  });
+
+  it("withholds credential-like paths and opaque identifiers from both snippets and keys", () => {
+    const { findings } = scan(`
+      <img src="/assets/token/secret/photo.jpg">
+      <input name="api_key-secret">
+      <script src="http://cdn.test/${"a".repeat(40)}/app.js"></script>
+    `);
+    expect(findings.flatMap((row) => row.evidence?.samples ?? [])).toEqual([
+      { element: "<img>", key: null },
+      { element: "<input>", key: null },
+      { element: "<script></script>", key: null },
+    ]);
+  });
 });
 
 describe("scan scope and scoring", () => {
