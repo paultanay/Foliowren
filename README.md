@@ -14,7 +14,9 @@ pnpm install --frozen-lockfile
 pnpm --filter @business-shield/web run dev
 ```
 
-Open [the demo](http://127.0.0.1:18410/demo) and try a fix. The browser analyzes sample HTML and headers without an account, database or live scan. To use it offline, run `pnpm run demo:offline` and open `apps/web/dist/Foliowren-demo.html`.
+Open [the demo](http://127.0.0.1:18410/demo), select **Describe the product image**, then click **Remove jacket alt text**. The count returns to four, but a different image now needs attention.
+
+The browser analyzes sample HTML and headers without an account, database or live scan. To use it offline, run `pnpm run demo:offline` and open `apps/web/dist/Foliowren-demo.html`.
 
 ## Workspace with Docker Compose
 
@@ -33,13 +35,17 @@ The scanner checks the HTML response and selected headers. Fetches allow up to f
 
 Only full scans update portfolio scores. Lower risk scores and higher check scores are preferable. Marking a finding fixed records your decision. To verify a change, scan again with the same target, rules, categories and scanner version. Scores and reports cannot establish compliance. Review policy drafts before publication.
 
+For missing image alt attributes, unlabeled form controls and insecure script sources, each rule counts once toward the score. Scans show the total number of affected elements and save up to 25 examples per rule. Comparisons use unique source paths or form names and flag partial or ambiguous evidence for review. Download JSON for automation or save a printable HTML report for your team.
+
 ## Database upgrades
 
 For a new PostgreSQL 16 database outside Compose, set `DATABASE_URL` and run `pnpm --filter @business-shield/db run migrate`.
 
 For databases created by schema push or standalone SQL, **back up and rehearse on a restored copy first**. Compare tables, constraints, defaults and migration history with the [baseline](packages/db/drizzle/0000_baseline.sql). Applying the baseline to existing tables can fail. To migrate through a fresh database, run migrations there, pause writes, import data with explicit columns and reset sequences. Compare row counts and sample records by owner before switching. Keep the old database until reconciliation is complete.
 
-The [evidence migration](packages/db/drizzle/0001_evidence.sql) adds nullable columns and indexes. Plan index creation around table size and write traffic. Keep the columns if rolling back the app. Stop writers and scheduled scans before a restore. Avoid forced schema pushes on existing data.
+The [evidence migration](packages/db/drizzle/0001_evidence.sql) adds nullable columns and indexes. The [element evidence migration](packages/db/drizzle/0002_element_evidence.sql) adds a nullable JSONB column. Older scans remain readable. Run two scans with scanner version 2 to compare individual elements.
+
+Plan index creation around table size and write traffic. Keep the columns if rolling back the app. Stop writers and scheduled scans before a restore. Avoid forced schema pushes on existing data.
 
 ## Development checks
 

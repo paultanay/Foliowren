@@ -38,6 +38,18 @@ async function run() {
       assert.equal(await page.evaluate(() => window.scrollY), 0);
       const checks = await page.getByRole("checkbox").all();
       assert.equal(checks.length, 4);
+      await checks[0].check();
+      await page.getByRole("button", { name: "Remove jacket alt text" }).click();
+      assert.equal(await status.textContent(), "4 remaining · 0 cleared");
+      await page.getByText("New · jacket.jpg", { exact: true }).waitFor();
+      await page.getByText("No longer detected · pack.jpg", { exact: true }).waitFor();
+      await fits();
+      const changedFile = page.waitForEvent("download");
+      await page.getByRole("link", { name: "Download comparison" }).click();
+      const changed = JSON.parse(await readFile(await (await changedFile).path(), "utf8"));
+      assert.equal(changed.elementChanges[0].new[0].key, "jacket.jpg");
+      assert.equal(changed.elementChanges[0].noLongerDetected[0].key, "pack.jpg");
+      await page.getByRole("button", { name: "Restore jacket alt text" }).click();
       for (const [i, check] of checks.entries()) {
         await check.check();
         assert.equal(await status.textContent(), (3 - i) + " remaining · " + (i + 1) + " cleared");
