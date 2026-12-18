@@ -12,7 +12,7 @@ const website = { name: "Example", url: "https://example.com/" };
 const finding = {
   id: 1, severity: "high", category: "security", title: "Missing header",
   description: "Header absent", recommendation: "Add the header",
-  isFixed: false, wcagCriteria: null,
+  isFixed: false, wcagCriteria: null, evidence: null,
 };
 
 it("distinguishes the scan date from the generation date and handles absent scores", () => {
@@ -37,6 +37,34 @@ it("includes lower-severity findings and references in priority order", () => {
   expect(recommendations).toContain(finding.description);
   expect(recommendations).toContain(finding.recommendation);
   expect(recommendations).not.toContain("null");
+  expect(recommendations).not.toContain("affected element");
+});
+
+it("counts a rule once and lists only its stored examples when evidence is truncated", () => {
+  const samples = Array.from({ length: 25 }, (_, index) => ({
+    element: `<img src="/photo-${index}.png">`, key: `private-key-${index}`,
+  }));
+  const imageFinding = {
+    ...finding, category: "accessibility", title: "Images missing alt attributes",
+    element: samples[0].element, evidence: { total: 42, samples },
+  };
+  const { executiveSummary, recommendations } = buildReport(scan, website, [imageFinding]);
+  expect(executiveSummary).toContain("1 finding · 1 open");
+  expect(recommendations).toContain("42 affected elements · Showing 25 of 42");
+  expect(recommendations.match(/<img[^>]*>/g)).toEqual(samples.map(sample => sample.element));
+  expect(recommendations).not.toContain("private-key");
+});
+
+it("retains the original element for marked fixes without repeating the recommendation", () => {
+  const element = '<script src="http://example.com/app.js"></script>';
+  const { recommendations } = buildReport(scan, website, [{
+    ...finding, isFixed: true, title: "Mixed-content script detected",
+    evidence: { total: 1, samples: [{ element, key: null }] },
+  }]);
+  expect(recommendations).toMatch(/MARKED FIXED.*1 affected element\n/s);
+  expect(recommendations).toContain(element);
+  expect(recommendations).not.toContain("Showing");
+  expect(recommendations).not.toContain(finding.recommendation);
 });
 
 it("distinguishes marked fixes from open work without changing scan scores", () => {

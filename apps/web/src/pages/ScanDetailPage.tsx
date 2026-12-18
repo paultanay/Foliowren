@@ -163,6 +163,7 @@ function FindingCard({ finding, onFixed }: { finding: ScanFinding; onFixed: () =
   const [expanded, setExpanded] = useState(false);
   const [fixing, setFixing] = useState(false);
   const { toast } = useToast();
+  const { evidence } = finding;
 
   async function handleMarkFixed() {
     setFixing(true);
@@ -182,6 +183,11 @@ function FindingCard({ finding, onFixed }: { finding: ScanFinding; onFixed: () =
       <div className="flex flex-wrap items-center gap-3">
         <SeverityBadge severity={finding.severity} />
         <span className="text-muted-foreground">{categoryLabel(finding.category)}</span>
+        {evidence && (
+          <span className="font-medium">
+            {evidence.total} affected {evidence.total === 1 ? "element" : "elements"}
+          </span>
+        )}
         {finding.wcagCriteria && <span className="text-muted-foreground">{finding.wcagCriteria}</span>}
         <div className="ml-auto">
           {finding.isFixed ? (
@@ -211,13 +217,24 @@ function FindingCard({ finding, onFixed }: { finding: ScanFinding; onFixed: () =
               {finding.recommendation}
             </div>
           )}
-          {finding.element && (
+          {evidence ? (
+            <div className="space-y-2">
+              {evidence.samples.length < evidence.total && (
+                <p className="text-muted-foreground">Showing {evidence.samples.length} of {evidence.total}</p>
+              )}
+              <ol aria-label="Affected elements" className="list-decimal space-y-1 rounded-lg bg-muted py-3 pr-3 pl-10 text-xs marker:text-muted-foreground">
+                {evidence.samples.map(({ element }, index) => (
+                  <li key={index}><code>{element}</code></li>
+                ))}
+              </ol>
+            </div>
+          ) : finding.element && (
             <div>
               <h4 className="mb-1 font-medium">Affected element</h4>
               <code className="text-xs">{finding.element}</code>
             </div>
           )}
-          {finding.codeSnippet && (
+          {finding.codeSnippet && !evidence?.samples.some(sample => sample.element === finding.codeSnippet) && (
             <div>
               <h4 className="mb-1 font-medium">Code</h4>
               <pre className="overflow-x-auto rounded-lg bg-muted p-3 text-xs"><code>{finding.codeSnippet}</code></pre>
